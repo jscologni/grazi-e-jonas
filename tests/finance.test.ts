@@ -1,0 +1,41 @@
+// Rodar: node tests/finance.test.ts
+import assert from 'node:assert/strict'
+import {
+  alertaDestinoErrado, alertaDuplicataFatura, alertaDuplicataTx,
+  alertaSaldoInsuficiente, contaPadrao, contasDaPessoa,
+} from '../src/lib/finance.ts'
+import type { Account, CardPayment, Tx } from '../src/lib/types.ts'
+
+const GRAZI = 'u-grazi'
+const contas: Account[] = [
+  { id: 'pj', name: 'Nubank PJ', kind: 'conta', owner: GRAZI, initial_balance: 84.29, initial_date: '2026-11-03', archived: false, created_at: '2026-11-08' },
+  { id: 'pf', name: 'Nubank Pessoal', kind: 'conta', owner: GRAZI, initial_balance: 0, initial_date: '2026-11-01', archived: false, created_at: '2026-12-02' },
+]
+
+// 1) Prefere conta pessoal em vez de PJ como padrão
+assert.equal(contaPadrao(contas, GRAZI), 'pf')
+assert.equal(contasDaPessoa(contas, GRAZI).length, 2)
+
+// 2) Avisa se conta não tem saldo suficiente e sugere a outra que tem
+assert.match(alertaSaldoInsuficiente('pf', 50, contas, [], [], []) ?? '', /Nubank Pessoal está com R\$ 0,00.*Nubank PJ/)
+assert.equal(alertaSaldoInsuficiente('pj', 50, contas, [], [], []), null)
+
+// 3) Detecta possível duplicata (±2 dias, mesmo valor e cartão/conta)
+const txs = [{
+  id: '1', kind: 'out', amount: 110.26, description: 'Roupas', category_id: null, member_id: GRAZI,
+  occurred_on: '2026-11-28', month: '2026-12-01', method: 'credito', card_id: 'c1',
+  group_id: null, installment: 1, installments: 4, bill_id: null, trip_id: null, account_id: null,
+  created_by: GRAZI, created_at: '2026-11-28',
+}] as Tx[]
+assert.match(alertaDuplicataTx({ kind: 'out', amount: 110.26, occurredOn: '2026-11-29', method: 'credito', cardId: 'c1', accountId: null }, txs) ?? '', /Roupas/)
+assert.equal(alertaDuplicataTx({ kind: 'out', amount: 50, occurredOn: '2026-11-29', method: 'credito', cardId: 'c1', accountId: null }, txs), null)
+
+const pays = [{ id: 'p1', card_id: 'c1', account_id: 'pf', amount: 225, month: '2026-11-01', paid_on: '2026-11-10', member_id: GRAZI, created_at: '2026-11-10' }] as CardPayment[]
+assert.match(alertaDuplicataFatura('c1', 225, '2026-11-10', pays) ?? '', /225,00/)
+
+// 4) Detecta pagamento de fatura ou transferência em + Lançar
+assert.match(alertaDestinoErrado('out', 'Pagamento fatura nubank') ?? '', /Pagar fatura/)
+assert.match(alertaDestinoErrado('out', 'Transferência para pessoal') ?? '', /Transferir/)
+assert.equal(alertaDestinoErrado('out', 'Mercado Bistek'), null)
+
+console.log('ok: travas financeiras validadas')

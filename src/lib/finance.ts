@@ -1,5 +1,5 @@
-import { addMonths, daysBetween, dueDate, monthOf, norm, parseISO } from './format'
-import type { Account, Bill, Card, CardPayment, Goal, GoalMove, Market, Price, Transfer, Tx } from './types'
+import { addMonths, dayMonth, daysBetween, dueDate, money, monthOf, norm, parseISO } from './format.ts'
+import type { Account, Bill, Card, CardPayment, Goal, GoalMove, Kind, Market, Method, Price, Transfer, Tx } from './types'
 
 /**
  * Em que mês uma compra no crédito pesa no caixa: o mês de vencimento da fatura.
@@ -158,8 +158,75 @@ export function faturasAPagar(cards: Card[], txs: Tx[], pays: CardPayment[], hoj
   return soma
 }
 
-/** Conta padrão de uma pessoa: a primeira dela, ou a primeira da casa */
-export const contaPadrao = (accounts: Account[], member: string | null | undefined) =>
-  (accounts.find(a => !a.archived && a.kind !== 'alimentacao' && a.owner === member)
+const ehContaEmpresa = (name: string) => /\b(pj|empresa|mei|cnpj|empresarial)\b/.test(norm(name))
+
+/** Contas bancárias (não alimentação) ativas pertencentes a uma pessoa */
+export const contasDaPessoa = (accounts: Account[], member: string | null | undefined) =>
+  accounts.filter(a => !a.archived && a.kind !== 'alimentacao' && a.owner === member)
+
+/** Conta padrão de uma pessoa: prefere a pessoal dela, depois qualquer dela, depois da casa */
+export const contaPadrao = (accounts: Account[], member: string | null | undefined) => {
+  const minhas = contasDaPessoa(accounts, member)
+  return (minhas.find(a => !ehContaEmpresa(a.name))
+    ?? minhas[0]
     ?? accounts.find(a => !a.archived && a.kind !== 'alimentacao')
     ?? accounts.find(a => !a.archived))?.id ?? null
+}
+
+/** Avisa se uma saída/pagamento excede o saldo atual da conta escolhida */
+export function alertaSaldoInsuficiente(
+  contaId: string | null,
+  valor: number,
+  accounts: Account[],
+  txs: Tx[],
+  pays: CardPayment[],
+  transf: Transfer[],
+  ignorar = 0,
+): string | null {
+  if (!contaId || valor <= 0) return null
+  const acc = accounts.find(a => a.id === contaId && !a.archived)
+  if (!acc) return null
+  const saldo = accountBalance(acc, txs, pays, transf) + ignorar
+  if (valor <= saldo + 0.005) return null
+  const outras = accounts.filter(a => !a.archived && a.kind !== 'alimentacao' && a.id !== acc.id && accountBalance(a, txs, pays, transf) >= valor - 0.005)
+  const dica = outras.length ? ` Isso saiu de ${outras.map(o => o.name).join(' ou ')} ou faltou transferir antes?` : ' Faltou lançar uma entrada ou transferência?'
+  return `${acc.name} está com ${money(saldo)}.${dica}`
+}
+
+/** Avisa se já existe lançamento ou pagamento de fatura igual (±2 dias, mesmo valor) */
+export function alertaDuplicataTx(
+  p: { kind: Kind; amount: number; occurredOn: string; method: Method; cardId: string | null; accountId: string | null },
+  txs: Tx[],
+): string | null {
+  if (p.amount <= 0) return null
+  const alvo = parseISO(p.occurredOn)
+  const hit = txs.find(t =>
+    t.kind === p.kind
+    && Math.abs(+t.amount - p.amount) < 0.005
+    && (p.method === 'credito' ? t.card_id === p.cardId : t.account_id === p.accountId)
+    && Math.abs(daysBetween(parseISO(t.occurred_on), alvo)) <= 2,
+  )
+  return hit ? `Já existe "${hit.description}" de ${money(+hit.amount)} em ${dayMonth(hit.occurred_on)}. Lançar mesmo assim?` : null
+}
+
+export function alertaDuplicataFatura(cardId: string | null, amount: number, paidOn: string, pays: CardPayment[]): string | null {
+  if (!cardId || amount <= 0) return null
+  const alvo = parseISO(paidOn)
+  const hit = pays.find(p =>
+    p.card_id === cardId
+    && Math.abs(+p.amount - amount) < 0.005
+    && Math.abs(daysBetween(parseISO(p.paid_on), alvo)) <= 2,
+  )
+  return hit ? `Já existe um pagamento de ${money(+hit.amount)} em ${dayMonth(hit.paid_on)} neste cartão. Salvar outro mesmo assim?` : null
+}
+
+/** Detecta se a descrição parece pagamento de fatura ou transferência digitados em + Lançar */
+export function alertaDestinoErrado(kind: Kind, desc: string): string | null {
+  const d = norm(desc)
+  if (!d) return null
+  if (kind === 'out' && /\bfatura\b|pag(ar|amento).{0,10}cart(ao|oes)/.test(d))
+    return 'Pagamento de fatura deve ser feito em Dinheiro › Cartões › Pagar fatura (para abater a fatura e não dobrar o gasto).'
+  if (/\btransfer|\benviei (pro|para|pra)\b|\bmandei (pro|para|pra)\b/.test(d))
+    return 'Se foi passagem de dinheiro entre contas de vocês (ex: PJ ↔ Pessoal), lance em Dinheiro › Saldos › Transferir.'
+  return null
+}

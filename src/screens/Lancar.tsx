@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { METHODS } from '../lib/catalog'
-import { contaPadrao, contaVale, invoiceMonth, mesDaConta } from '../lib/finance'
+import {
+  alertaDestinoErrado, alertaDuplicataTx, alertaSaldoInsuficiente,
+  contaPadrao, contasDaPessoa, contaVale, invoiceMonth, mesDaConta,
+} from '../lib/finance'
 import { addMonths, money, monthOf, monthShort, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
@@ -27,13 +30,20 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
   const [primeira, setPrimeira] = useState<string | null>(null)
   const [conta, setConta] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmadoPara, setConfirmadoPara] = useState('')
 
   if (open && !aberto) {
-    setAberto(true)
-    setKind(tx?.kind ?? kindInicial); c.set(tx ? +tx.amount : 0); setDesc(tx?.description ?? ''); setCat(tx?.category_id ?? null)
-    setQuem(tx?.member_id ?? s.me?.user_id ?? null); setData(tx?.occurred_on ?? today()); setMetodo(tx?.method ?? 'pix')
+    const pessoa = tx?.member_id ?? s.me?.user_id ?? null
+    const k = tx?.kind ?? kindInicial
+    const m = tx?.method ?? 'pix'
+    setAberto(true); setConfirmadoPara('')
+    setKind(k); c.set(tx ? +tx.amount : 0); setDesc(tx?.description ?? ''); setCat(tx?.category_id ?? null)
+    setQuem(pessoa); setData(tx?.occurred_on ?? today()); setMetodo(m)
     setCartao(tx?.card_id ?? null); setParcelas(1); setAntiga(false); setPagas(1); setPrimeira(null)
-    setConta(tx ? tx.account_id : contaPadrao(s.accounts, s.me?.user_id))
+    if (tx) setConta(tx.account_id)
+    else if (k === 'in' && contasDaPessoa(s.accounts, pessoa).length > 1) setConta(null)
+    else if (k === 'out' && m === 'dinheiro') setConta(null)
+    else setConta(contaPadrao(s.accounts, pessoa))
   }
   if (!open && aberto) setAberto(false)
 
@@ -51,17 +61,33 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
   const mesInicial = primeira && proximas.includes(primeira) ? primeira : proximas[0]
   const jaPagas = Math.min(pagas, parcelas - 1)
   const faltam = parcelas - jaPagas
+  const contaEfetiva = kind === 'out' && (metodo === 'credito' || metodo === 'dinheiro') ? null : conta
+
+  const ignorarSaldo = editando && tx && tx.kind === 'out' && tx.account_id === contaEfetiva && tx.method !== 'credito' ? +tx.amount : 0
+  const avisos = [
+    !editando ? alertaDestinoErrado(kind, desc) : null,
+    !editando ? alertaDuplicataTx({
+      kind, amount: kind === 'out' && metodo === 'credito' && parcelas > 1 ? valorParcela : c.value,
+      occurredOn: data, method: kind === 'in' ? 'pix' : metodo, cardId: cartao, accountId: contaEfetiva,
+    }, s.txs) : null,
+    kind === 'out' && contaEfetiva ? alertaSaldoInsuficiente(contaEfetiva, c.value, s.accounts, s.txs, s.cardPays, s.transfers, ignorarSaldo) : null,
+    !editando && kind === 'in' && !contaEfetiva && contasDaPessoa(s.accounts, quem).length > 1
+      ? 'Escolha acima se entrou na conta PJ ou na Pessoal (ou toque de novo se não foi para banco).' : null,
+  ].filter(Boolean) as string[]
+  const chaveAvisos = avisos.join('|')
+  const precisaConfirmar = avisos.length > 0 && confirmadoPara !== chaveAvisos
 
   const salvar = async () => {
     if (c.value <= 0 || busy) return
     if (kind === 'out' && metodo === 'credito' && !card) return s.toast('Escolha o cartão', 'erro')
+    if (precisaConfirmar) { setConfirmadoPara(chaveAvisos); return }
     setBusy(true)
     try {
       const base = {
         kind, description: desc.trim() || (cats.find(k => k.id === cat)?.name ?? (kind === 'in' ? 'Entrada' : 'Gasto')),
         category_id: cat, member_id: quem, occurred_on: data,
         method: kind === 'in' ? 'pix' : metodo, card_id: kind === 'out' && metodo === 'credito' ? cartao : null,
-        account_id: kind === 'out' && metodo === 'credito' ? null : conta,
+        account_id: contaEfetiva,
       }
       if (editando && tx) {
         const { error } = await supabase.from('transactions').update({
@@ -118,11 +144,11 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={editando ? 'Lançamento' : kind === 'in' ? 'Entrou dinheiro' : 'Saiu dinheiro'}>
+    <Sheet open={open} onClose={busy ? () => {} : onClose} title={editando ? 'Lançamento' : kind === 'in' ? 'Entrou dinheiro' : 'Saiu dinheiro'}>
       {!editando && (
         <div className="segmento">
-          <button aria-pressed={kind === 'out'} onClick={() => { setKind('out'); setCat(null) }}>Gastei</button>
-          <button aria-pressed={kind === 'in'} onClick={() => { setKind('in'); setCat(null) }}>Ganhei</button>
+          <button aria-pressed={kind === 'out'} onClick={() => { setKind('out'); setCat(null); if (metodo !== 'credito' && metodo !== 'dinheiro' && !conta) setConta(contaPadrao(s.accounts, quem)) }}>Gastei</button>
+          <button aria-pressed={kind === 'in'} onClick={() => { setKind('in'); setCat(null); if (contasDaPessoa(s.accounts, quem).length > 1) setConta(null) }}>Ganhei</button>
         </div>
       )}
       {emAndamento && <p className="pequeno leve" style={{ margin: '10px 0 -6px', textAlign: 'center', fontWeight: 700 }}>Valor de cada parcela</p>}
@@ -141,7 +167,10 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
 
       <div className="campo"><span>{kind === 'in' ? 'Quem recebeu' : 'Quem gastou'}</span>
         <div className="chips">
-          {s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => { setQuem(m.user_id); if (!editando) setConta(contaPadrao(s.accounts, m.user_id)) }}>
+          {s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => {
+            setQuem(m.user_id)
+            if (!editando) setConta(kind === 'in' && contasDaPessoa(s.accounts, m.user_id).length > 1 ? null : metodo === 'dinheiro' ? null : contaPadrao(s.accounts, m.user_id))
+          }}>
             <Adesivo fruit={m.fruit} size={22} /> {m.name}</button>)}
         </div>
       </div>
@@ -153,7 +182,7 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
         <div className="campo"><span>Como pagou</span>
           <div className="chips">
             {METHODS.filter(m => m.id !== 'vale' || vale).map(m => <button key={m.id} className="chip" aria-pressed={metodo === m.id} disabled={parcelado}
-              onClick={() => { setMetodo(m.id as Method); if (m.id === 'credito' && !cartao) setCartao(cards[0]?.id ?? null); if (m.id === 'vale') setConta(vale?.id ?? null); else if (ehVale(conta)) setConta(contaPadrao(s.accounts, quem)) }}>{m.label}</button>)}
+              onClick={() => { setMetodo(m.id as Method); if (m.id === 'credito' && !cartao) setCartao(cards[0]?.id ?? null); if (m.id === 'dinheiro') setConta(null); else if (m.id === 'vale') setConta(vale?.id ?? null); else if (!conta || ehVale(conta)) setConta(contaPadrao(s.accounts, quem)) }}>{m.label}</button>)}
           </div>
           {metodo === 'credito' && (cards.length ? (
             <>
@@ -203,12 +232,14 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
         </div>
       )}
 
-      {(kind === 'in' || metodo !== 'credito') && (
+      {(kind === 'in' || (metodo !== 'credito' && metodo !== 'dinheiro')) && (
         <EscolherConta value={conta} onChange={id => { setConta(id); if (kind === 'out') { if (ehVale(id)) setMetodo('vale'); else if (metodo === 'vale') setMetodo('debito') } }} titulo={kind === 'in' ? 'Entrou em qual conta' : 'Saiu de qual conta'} />
       )}
 
+      {c.value > 0 && avisos.map((msg, i) => <p key={i} className="aviso">{msg}</p>)}
+
       <button className={`btn cheio ${kind === 'in' ? 'folha' : 'tomate'}`} style={{ marginTop: 22 }} onClick={salvar} disabled={busy || c.value <= 0}>
-        {busy ? 'Salvando…' : editando ? 'Salvar alterações' : kind === 'in' ? 'Anotar entrada' : 'Anotar gasto'}
+        {busy ? 'Salvando…' : precisaConfirmar ? 'Confira o aviso · toque de novo para salvar' : editando ? 'Salvar alterações' : kind === 'in' ? 'Anotar entrada' : 'Anotar gasto'}
       </button>
       {editando && (
         <div className="acoes" style={{ marginTop: 10 }}>

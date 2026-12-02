@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeftRight, FileSpreadsheet, Landmark, UtensilsCrossed, X } from 'lucide-react'
-import { accountBalance, contaPadrao, faturasAPagar, saldoVale } from '../lib/finance'
+import { accountBalance, alertaSaldoInsuficiente, contaPadrao, faturasAPagar, saldoVale } from '../lib/finance'
 import { dayMonth, money, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
@@ -18,9 +18,10 @@ export function EscolherConta({ value, onChange, titulo = 'De qual conta', nenhu
       <div className="chips">
         {contas.map(a => {
           const dono = s.member(a.owner)
+          const saldo = accountBalance(a, s.txs, s.cardPays, s.transfers)
           return (
             <button key={a.id} type="button" className="chip" aria-pressed={value === a.id} onClick={() => onChange(a.id)}>
-              {dono && <Adesivo fruit={dono.fruit} size={20} />} {a.name}
+              {dono && <Adesivo fruit={dono.fruit} size={20} />} {a.name} <span className="num" style={{ opacity: 0.75, fontSize: 12 }}>· {money(saldo)}</span>
             </button>
           )
         })}
@@ -145,16 +146,21 @@ function Transferir({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [para, setPara] = useState<string | null>(null)
   const [data, setData] = useState(today())
   const [salvando, setSalvando] = useState(false)
+  const [confirmadoPara, setConfirmadoPara] = useState('')
   if (open && !aberto) {
     const origem = contaPadrao(s.accounts, s.me?.user_id)
-    setAberto(true); c.set(0); setDe(origem); setData(today()); setSalvando(false)
+    setAberto(true); c.set(0); setDe(origem); setData(today()); setSalvando(false); setConfirmadoPara('')
     const outras = s.accounts.filter(a => !a.archived && a.id !== origem)
     setPara((outras.find(a => a.kind !== 'alimentacao') ?? outras[0])?.id ?? null)
   }
   if (!open && aberto) setAberto(false)
 
+  const avisoSaldo = de !== para ? alertaSaldoInsuficiente(de, c.value, s.accounts, s.txs, s.cardPays, s.transfers) : null
+  const precisaConfirmar = !!avisoSaldo && confirmadoPara !== avisoSaldo
+
   const salvar = async () => {
     if (salvando || c.value <= 0 || !de || !para || de === para) return
+    if (avisoSaldo && confirmadoPara !== avisoSaldo) { setConfirmadoPara(avisoSaldo); return }
     setSalvando(true)
     const { error } = await supabase.from('transfers').insert({ from_account: de, to_account: para, amount: c.value, occurred_on: data, member_id: s.me?.user_id ?? null })
     if (error) { setSalvando(false); return s.toast(say(error), 'erro') }
@@ -171,8 +177,9 @@ function Transferir({ open, onClose }: { open: boolean; onClose: () => void }) {
       <label className="campo"><span>Data</span>
         <input className="entrada" type="date" value={data} onChange={e => !salvando && setData(e.target.value || today())} /></label>
       {de && de === para && <p className="aviso">Escolha contas diferentes.</p>}
+      {avisoSaldo && <p className="aviso">{avisoSaldo}</p>}
       <button className="btn folha cheio" style={{ marginTop: 20 }} onClick={salvar} disabled={salvando || c.value <= 0 || !de || !para || de === para}>
-        {salvando ? 'Salvando…' : 'Transferir'}
+        {salvando ? 'Salvando…' : precisaConfirmar ? 'Confira o aviso · toque de novo para transferir' : 'Transferir'}
       </button>
     </Sheet>
   )

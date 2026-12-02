@@ -2,7 +2,10 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { CARD_COLORS, GOAL_COLORS, METHODS } from '../lib/catalog'
-import { billsFor, contaPadrao, goalProgress, invoice, invoiceMonth, saldoContas, saldoVale, summary, type BillState } from '../lib/finance'
+import {
+  alertaDuplicataFatura, alertaSaldoInsuficiente, billsFor, contaPadrao,
+  goalProgress, invoice, invoiceMonth, saldoContas, saldoVale, summary, type BillState,
+} from '../lib/finance'
 import { addMonths, dayMonth, dueDate, iso, monthName, monthOf, monthShort, money, parseISO, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
@@ -431,6 +434,8 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
   const vence = estado ? iso(dueDate(month, estado.bill.due_day)) : today()
   const dia = data ?? (metodo === 'credito' ? vence : today())
   const fatura = card ? invoiceMonth(dia, card) : null
+  const contaEfetiva = metodo === 'credito' || metodo === 'dinheiro' ? null : conta
+  const avisoSaldo = alertaSaldoInsuficiente(contaEfetiva, c.value, s.accounts, s.txs, s.cardPays, s.transfers)
   const pagar = async () => {
     if (salvando || !estado || c.value <= 0) return
     // o mês da conta paga no cartão sai do dia da cobrança, então ele precisa ficar no mês da conta
@@ -443,7 +448,7 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
         member_id: quem, method: metodo, bill_id: estado.bill.id,
         ...(card && fatura
           ? { occurred_on: dia, month: fatura, card_id: card.id, account_id: null, installment: 1, installments: 1 }
-          : { occurred_on: dia, month, account_id: conta }),
+          : { occurred_on: dia, month, account_id: contaEfetiva }),
       })
       if (error) {
         setSalvando(false)
@@ -478,7 +483,7 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
           <div className="visor sai cabe"><Cartaz value={c.value} size="g" /></div>
           <Teclado onKey={salvando ? () => {} : c.press} />
           <div className="campo"><span>Pago com</span>
-            <div className="chips">{METHODS.filter(m => m.id !== 'vale' && (m.id !== 'credito' || cards.length)).map(m => <button key={m.id} className="chip" aria-pressed={metodo === m.id} onClick={() => { if (!salvando) { setMetodo(m.id as Method); setData(null) } }}>{m.label}</button>)}</div>
+            <div className="chips">{METHODS.filter(m => m.id !== 'vale' && (m.id !== 'credito' || cards.length)).map(m => <button key={m.id} className="chip" aria-pressed={metodo === m.id} onClick={() => { if (!salvando) { setMetodo(m.id as Method); setData(null); if (m.id === 'dinheiro') setConta(null); else if (!conta) setConta(contaPadrao(s.accounts, quem)) } }}>{m.label}</button>)}</div>
             {metodo === 'credito' && (
               <>
                 <div className="chips" style={{ marginTop: 8 }}>
@@ -492,9 +497,10 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
             <input className="entrada" type="date" value={dia} onChange={e => !salvando && setData(e.target.value || null)}
               min={metodo === 'credito' ? month : undefined} max={metodo === 'credito' ? iso(dueDate(month, 31)) : undefined} /></label>
           <div className="campo"><span>Quem pagou</span>
-            <div className="chips">{s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => { if (!salvando) { setQuem(m.user_id); setConta(contaPadrao(s.accounts, m.user_id)) } }}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>)}</div>
+            <div className="chips">{s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => { if (!salvando) { setQuem(m.user_id); setConta(metodo === 'dinheiro' ? null : contaPadrao(s.accounts, m.user_id)) } }}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>)}</div>
           </div>
-          {metodo !== 'credito' && <EscolherConta value={conta} onChange={salvando ? () => {} : setConta} titulo="Saiu de qual conta" />}
+          {metodo !== 'credito' && metodo !== 'dinheiro' && <EscolherConta value={conta} onChange={salvando ? () => {} : setConta} titulo="Saiu de qual conta" />}
+          {c.value > 0 && avisoSaldo && <p className="aviso">{avisoSaldo}</p>}
           <button className="btn folha cheio" style={{ marginTop: 20 }} onClick={pagar} disabled={c.value <= 0 || salvando || (metodo === 'credito' && !card)}>
             {salvando ? 'Salvando…' : metodo === 'credito' ? 'Lançar no cartão' : 'Marcar como paga'}
           </button>
@@ -727,6 +733,7 @@ function PagarFatura({ cartao, month, onClose, onSucesso }: { cartao: Card | nul
   const s = useStore()
   const c = useCents(0)
   const [salvando, setSalvando] = useState(false)
+  const [confirmadoPara, setConfirmadoPara] = useState('')
   const [id, setId] = useState<string | null>(null)
   const [quem, setQuem] = useState<string | null>(null)
   const [conta, setConta] = useState<string | null>(null)
@@ -734,12 +741,20 @@ function PagarFatura({ cartao, month, onClose, onSucesso }: { cartao: Card | nul
   if (cartao && id !== cartao.id) {
     setId(cartao.id); c.set(invoice(cartao, month, s.txs, s.cardPays).falta)
     setQuem(s.me?.user_id ?? null); setConta(contaPadrao(s.accounts, s.me?.user_id)); setDia(today())
-    setSalvando(false)
+    setSalvando(false); setConfirmadoPara('')
   }
   if (!cartao && id) setId(null)
   const falta = cartao ? invoice(cartao, month, s.txs, s.cardPays).falta : 0
+  const avisos = [
+    alertaDuplicataFatura(cartao?.id ?? null, c.value, dia, s.cardPays),
+    alertaSaldoInsuficiente(conta, c.value, s.accounts, s.txs, s.cardPays, s.transfers),
+  ].filter(Boolean) as string[]
+  const chaveAvisos = avisos.join('|')
+  const precisaConfirmar = avisos.length > 0 && confirmadoPara !== chaveAvisos
+
   const pagar = async () => {
     if (salvando || !cartao || c.value <= 0) return
+    if (precisaConfirmar) { setConfirmadoPara(chaveAvisos); return }
     setSalvando(true)
     try {
       const { error } = await supabase.from('card_payments').insert({ card_id: cartao.id, account_id: conta, amount: c.value, month, paid_on: dia, member_id: quem })
@@ -767,8 +782,9 @@ function PagarFatura({ cartao, month, onClose, onSucesso }: { cartao: Card | nul
       </div>
       <EscolherConta value={conta} onChange={salvando ? () => {} : setConta} titulo="Saiu de qual conta" />
       <label className="campo"><span>Dia</span><input className="entrada" type="date" value={dia} onChange={e => setDia(e.target.value || today())} disabled={salvando} /></label>
+      {c.value > 0 && avisos.map((msg, i) => <p key={i} className="aviso">{msg}</p>)}
       <button className="btn folha cheio" style={{ marginTop: 20 }} onClick={pagar} disabled={c.value <= 0 || salvando}>
-        {salvando ? 'Salvando…' : `Salvar pagamento · ${money(c.value)}`}
+        {salvando ? 'Salvando…' : precisaConfirmar ? 'Confira o aviso · toque de novo para pagar' : `Salvar pagamento · ${money(c.value)}`}
       </button>
     </Sheet>
   )

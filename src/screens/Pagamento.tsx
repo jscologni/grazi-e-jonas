@@ -28,7 +28,7 @@ export function usePagamento() {
     card_id: metodo === 'credito' ? card?.id ?? null : null,
     month: metodo === 'credito' && card ? invoiceMonth(dia, card) : monthOf(dia),
     installment: metodo === 'credito' ? 1 : null, installments: metodo === 'credito' ? 1 : null,
-    account_id: metodo === 'credito' ? null : conta,
+    account_id: metodo === 'credito' || metodo === 'dinheiro' ? null : conta,
   } : null
 
   return { lancar, setLancar, metodo, setMetodo, cartao, setCartao, quem, setQuem, conta, setConta, cards, reiniciar, linha, pronto: !lancar || metodo !== 'credito' || !!card }
@@ -56,7 +56,7 @@ export function EscolherPagamento({ p, rotulo = 'Lançar como gasto no mês' }: 
           <div className="campo"><span>Como pagou</span>
             <div className="chips">
               {METHODS.filter(m => m.id !== 'boleto' && (m.id !== 'vale' || vale)).map(m => <button key={m.id} className="chip" aria-pressed={p.metodo === m.id}
-                onClick={() => { p.setMetodo(m.id as Method); if (m.id === 'credito' && !p.cartao) p.setCartao(p.cards[0]?.id ?? null); if (m.id === 'vale') p.setConta(vale?.id ?? null); else if (ehVale(p.conta)) p.setConta(contaPadrao(s.accounts, p.quem)) }}>{m.label}</button>)}
+                onClick={() => { p.setMetodo(m.id as Method); if (m.id === 'credito' && !p.cartao) p.setCartao(p.cards[0]?.id ?? null); if (m.id === 'dinheiro') p.setConta(null); else if (m.id === 'vale') p.setConta(vale?.id ?? null); else if (!p.conta || ehVale(p.conta)) p.setConta(contaPadrao(s.accounts, p.quem)) }}>{m.label}</button>)}
             </div>
             {p.metodo === 'credito' && (
               p.cards.length
@@ -64,7 +64,7 @@ export function EscolherPagamento({ p, rotulo = 'Lançar como gasto no mês' }: 
                 : <p className="pequeno" style={{ color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Dinheiro › Cartões.</p>
             )}
           </div>
-          {p.metodo !== 'credito' && <EscolherConta value={p.conta} onChange={id => { p.setConta(id); if (ehVale(id)) p.setMetodo('vale'); else if (p.metodo === 'vale') p.setMetodo('debito') }} titulo="Saiu de qual conta" />}
+          {p.metodo !== 'credito' && p.metodo !== 'dinheiro' && <EscolherConta value={p.conta} onChange={id => { p.setConta(id); if (ehVale(id)) p.setMetodo('vale'); else if (p.metodo === 'vale') p.setMetodo('debito') }} titulo="Saiu de qual conta" />}
         </>
       )}
     </>
