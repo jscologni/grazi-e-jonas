@@ -95,6 +95,20 @@ const f = lerExtrato(nubank, REF)
 assert.deepEqual(f.movs.map(m => [m.valor, m.incerto]), [[3000, false], [-80, false]])
 assert.equal(f.saldo, 2920)
 
+// PDF com cabeçalho de período repetido na quebra de página e hífen antes do valor
+const nubankPdf = `03 DE NOVEMBRO DE 2026 a 02 DE DEZEMBRO DE 2026 VALORES EM R$
+09 NOV 2026 Total de entradas + 350,00
+Transferência recebida pelo Pix CLIENTE A - 000.000.000-00 - 350,00
+03 DE NOVEMBRO DE 2026 a 02 DE DEZEMBRO DE 2026 VALORES EM R$
+Total de saídas - 280,00
+Pagamento de fatura 280,00
+Saldo do dia 70,00
+`
+const g = lerExtrato(nubankPdf, REF)
+assert.deepEqual(g.movs.map(m => [m.data, m.valor, m.incerto]), [['2026-11-09', 350, false], ['2026-11-09', -280, false]])
+assert.equal(g.saldo, 70)
+assert.equal(g.saldoData, '2026-11-09')
+
 // Dois movimentos idênticos no mesmo dia continuam sendo dois
 const dup = lerExtrato('Data;Descrição;Valor\n01/11/2026;Pão;-5,00\n01/11/2026;Pão;-5,00\n', REF)
 assert.equal(new Set(dup.movs.map(m => m.id)).size, 2)

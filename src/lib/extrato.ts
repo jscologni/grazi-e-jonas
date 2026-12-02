@@ -160,7 +160,12 @@ function valoresNoFim(l: string) {
   const antes = achados.length > 1 ? achados[achados.length - 2] : null
   const colado = antes && l.slice((antes.index ?? 0) + antes[0].length, ult.index).trim() === ''
   const mov = colado ? antes : ult
-  return { texto: l.slice(0, mov.index).trim(), tok: mov[1], saldo: colado ? valorBR(ult[1]) : null }
+  const texto = l.slice(0, mov.index).trim()
+  let tok = mov[1]
+  // hífen/sinal separado por espaço após texto é separador de coluna (ex: "CPF - 140,00"), não sinal negativo
+  const sep = texto && tok.match(/^([+\-−]\s+)(?=\d)/)
+  if (sep) tok = tok.slice(sep[1].length)
+  return { texto: sep ? `${texto} ${sep[1].trim()}`.trim() : texto, tok, saldo: colado ? valorBR(ult[1]) : null }
 }
 
 function texto(t: string, ref: Date): Extrato {
@@ -172,7 +177,12 @@ function texto(t: string, ref: Date): Extrato {
     if (!l) continue
     let resto = l
     const d = extrairData(l, ref)
-    if (d) { if (d.data !== cur) secao = 0; cur = d.data; resto = d.resto; pend = '' }
+    if (d) {
+      // cabeçalho de período repetido em páginas de PDF (ex: "03 DE NOVEMBRO DE 2026 a 02 DE DEZEMBRO DE 2026")
+      if (/^(?:a|à|at[eé]|-|–)\s+(?:\d{1,2}\s+(?:de\s+)?[a-zç]+|\d{2}[/.-]\d{2})/i.test(d.resto)) continue
+      if (d.data !== cur) secao = 0
+      cur = d.data; resto = d.resto; pend = ''
+    }
     if (!resto) continue
     const v = valoresNoFim(resto)
     if (!v) { pend = `${pend} ${resto}`.trim().slice(-90); continue }
