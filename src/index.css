@@ -648,11 +648,28 @@ textarea.entrada { padding: 12px 16px; min-height: 90px; resize: vertical; }
 .acoes > * { flex: 1; }
 
 /* teclado de valor */
-.visor { text-align: center; padding: 14px 0 6px; min-height: 96px; display: flex; align-items: center; justify-content: center; }
+.visor { text-align: center; padding: 18px 0 8px; min-height: 100px; display: flex; align-items: center; justify-content: center; }
 .visor.sai { color: var(--tinta); } .visor.entra { color: var(--folha); }
-.teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-.teclado button { height: 54px; border-radius: 0; background: var(--chao); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; border: 1px solid var(--linha); }
-.teclado button:active { background: var(--chao-fundo); }
+.teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0 10px; }
+.teclado button {
+  height: 52px; border-radius: 0; background: transparent; border: 0; color: var(--tinta);
+  font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s ease, transform 0.12s ease;
+}
+.teclado button:active { background: var(--chao); transform: scale(0.94); }
+
+/* atalhos rápidos estilo pagamento (2 botões lado a lado acima da ação principal) */
+.atalhos-pag { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.atalhos-pag button {
+  min-height: 44px; padding: 6px 12px; border-radius: 0; background: var(--chao);
+  border: 1px solid var(--linha); color: var(--tinta); font-weight: 700; font-size: 13.5px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.atalhos-pag button[aria-expanded="true"] { border-color: var(--tinta); background: var(--banana); color: #3B1840; }
+.detalhes-pag { background: var(--chao); border: 1px solid var(--linha); padding: 12px 14px 14px; margin-bottom: 12px; }
+.detalhes-pag .campo:first-child { margin-top: 0; }
 
 /* ---------------------------------------------------------------- avisos */
 .toasts { position: fixed; z-index: 60; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 10px); display: grid; justify-items: center; gap: 8px; pointer-events: none; padding: 0 16px; }

@@ -485,6 +485,7 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
   const [conta, setConta] = useState<string | null>(null)
   const [cartao, setCartao] = useState<string | null>(null)
   const [data, setData] = useState<string | null>(null)
+  const [painel, setPainel] = useState<'meio' | 'quem' | null>(null)
   const cards = s.cards.filter(k => !k.archived)
   if (estado && id !== estado.bill.id) {
     setId(estado.bill.id); c.set(+estado.bill.amount); setQuem(s.me?.user_id ?? null); setConta(contaPadrao(s.accounts, s.me?.user_id))
@@ -494,6 +495,7 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
     setMetodo(noCartao ? 'credito' : ultima && ultima.method !== 'vale' && ultima.method !== 'credito' ? ultima.method : 'pix')
     setCartao(cards.find(k => k.id === ultima?.card_id)?.id ?? cards[0]?.id ?? null)
     setData(null)
+    setPainel(null)
     setSalvando(false)
   }
   if (!estado && id) setId(null)
@@ -547,30 +549,48 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
         </>
       ) : (
         <>
-          <p className="leve pequeno" style={{ margin: 0 }}>{estado?.bill.variable ? 'Confira o valor da conta deste mês.' : 'Valor de sempre. Ajuste se veio diferente.'}</p>
+          <p className="leve pequeno" style={{ margin: 0, textAlign: 'center' }}>{estado?.bill.variable ? 'Confira o valor da conta deste mês.' : 'Valor de sempre. Ajuste se veio diferente.'}</p>
           <div className="visor sai cabe"><Cartaz value={c.value} size="g" /></div>
           <Teclado onKey={salvando ? () => {} : c.press} />
-          <div className="campo"><span>Pago com</span>
-            <div className="chips">{METHODS.filter(m => m.id !== 'vale' && (m.id !== 'credito' || cards.length)).map(m => <button key={m.id} className="chip" aria-pressed={metodo === m.id} onClick={() => { if (!salvando) { setMetodo(m.id as Method); setData(null); if (m.id === 'dinheiro') setConta(null); else if (!conta) setConta(contaPadrao(s.accounts, quem)) } }}>{m.label}</button>)}</div>
-            {metodo === 'credito' && (
-              <>
-                <div className="chips" style={{ marginTop: 8 }}>
-                  {cards.map(k => <button key={k.id} className="chip" aria-pressed={cartao === k.id} onClick={() => !salvando && setCartao(k.id)}>💳 {k.name}</button>)}
-                </div>
-                {fatura && <p className="leve pequeno" style={{ margin: '8px 0 0' }}>Cobrança dia {dayMonth(dia)}, entra na fatura de {monthShort(fatura)}.</p>}
-              </>
-            )}
+          <div className="atalhos-pag">
+            <button type="button" aria-expanded={painel === 'meio'} onClick={() => setPainel(p => p === 'meio' ? null : 'meio')}>
+              {metodo === 'credito'
+                ? `💳 ${card?.name ?? 'Cartão'}`
+                : `${METHODS.find(m => m.id === metodo)?.label ?? metodo}${contaEfetiva ? ` · ${s.accounts.find(a => a.id === contaEfetiva)?.name ?? ''}` : ''}`}
+            </button>
+            <button type="button" aria-expanded={painel === 'quem'} onClick={() => setPainel(p => p === 'quem' ? null : 'quem')}>
+              {s.memberName(quem) || 'Pessoa'} · {dia === today() ? 'Hoje' : dayMonth(dia)}
+            </button>
           </div>
-          <label className="campo"><span>{metodo === 'credito' ? 'Cobrada em' : 'Paga em'}</span>
-            <input className="entrada" type="date" value={dia} onChange={e => !salvando && setData(e.target.value || null)}
-              min={metodo === 'credito' ? month : undefined} max={metodo === 'credito' ? iso(dueDate(month, 31)) : undefined} /></label>
-          <div className="campo"><span>Quem pagou</span>
-            <div className="chips">{s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => { if (!salvando) { setQuem(m.user_id); setConta(metodo === 'dinheiro' ? null : contaPadrao(s.accounts, m.user_id)) } }}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>)}</div>
-          </div>
-          {metodo !== 'credito' && metodo !== 'dinheiro' && <EscolherConta value={conta} onChange={salvando ? () => {} : setConta} titulo="Saiu de qual conta" />}
+          {(painel === 'meio' || (metodo === 'credito' && !card)) && (
+            <div className="detalhes-pag">
+              <div className="campo"><span>Pago com</span>
+                <div className="chips">{METHODS.filter(m => m.id !== 'vale' && (m.id !== 'credito' || cards.length)).map(m => <button key={m.id} className="chip" aria-pressed={metodo === m.id} onClick={() => { if (!salvando) { setMetodo(m.id as Method); setData(null); if (m.id === 'dinheiro') setConta(null); else if (!conta) setConta(contaPadrao(s.accounts, quem)) } }}>{m.label}</button>)}</div>
+                {metodo === 'credito' && (
+                  <>
+                    <div className="chips" style={{ marginTop: 8 }}>
+                      {cards.map(k => <button key={k.id} className="chip" aria-pressed={cartao === k.id} onClick={() => !salvando && setCartao(k.id)}>💳 {k.name}</button>)}
+                    </div>
+                    {fatura && <p className="leve pequeno" style={{ margin: '8px 0 0' }}>Cobrança dia {dayMonth(dia)}, entra na fatura de {monthShort(fatura)}.</p>}
+                  </>
+                )}
+              </div>
+              {metodo !== 'credito' && metodo !== 'dinheiro' && <EscolherConta value={conta} onChange={salvando ? () => {} : setConta} titulo="Saiu de qual conta" />}
+            </div>
+          )}
+          {painel === 'quem' && (
+            <div className="detalhes-pag">
+              <div className="campo"><span>Quem pagou</span>
+                <div className="chips">{s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => { if (!salvando) { setQuem(m.user_id); setConta(metodo === 'dinheiro' ? null : contaPadrao(s.accounts, m.user_id)) } }}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>)}</div>
+              </div>
+              <label className="campo"><span>{metodo === 'credito' ? 'Cobrada em' : 'Paga em'}</span>
+                <input className="entrada" type="date" value={dia} onChange={e => !salvando && setData(e.target.value || null)}
+                  min={metodo === 'credito' ? month : undefined} max={metodo === 'credito' ? iso(dueDate(month, 31)) : undefined} /></label>
+            </div>
+          )}
           {c.value > 0 && avisoSaldo && <p className="aviso">{avisoSaldo}</p>}
-          <button className="btn folha cheio" style={{ marginTop: 20 }} onClick={pagar} disabled={c.value <= 0 || salvando || (metodo === 'credito' && !card)}>
-            {salvando ? 'Salvando…' : metodo === 'credito' ? 'Lançar no cartão' : 'Marcar como paga'}
+          <button className="btn cheio" style={{ marginTop: 6 }} onClick={pagar} disabled={c.value <= 0 || salvando || (metodo === 'credito' && !card)}>
+            {salvando ? 'Salvando…' : metodo === 'credito' ? `Lançar no cartão · ${money(c.value)}` : `Pagar · ${money(c.value)}`}
           </button>
         </>
       )}
@@ -821,10 +841,11 @@ function PagarFatura({ cartao, month, onClose, onSucesso }: { cartao: Card | nul
   const [quem, setQuem] = useState<string | null>(null)
   const [conta, setConta] = useState<string | null>(null)
   const [dia, setDia] = useState(today())
+  const [painel, setPainel] = useState<'conta' | 'dia' | null>(null)
   if (cartao && id !== cartao.id) {
     setId(cartao.id); c.set(invoice(cartao, month, s.txs, s.cardPays).falta)
     setQuem(s.me?.user_id ?? null); setConta(contaPadrao(s.accounts, s.me?.user_id)); setDia(today())
-    setSalvando(false); setConfirmadoPara('')
+    setSalvando(false); setConfirmadoPara(''); setPainel(null)
   }
   if (!cartao && id) setId(null)
   const falta = cartao ? invoice(cartao, month, s.txs, s.cardPays).falta : 0
@@ -857,17 +878,33 @@ function PagarFatura({ cartao, month, onClose, onSucesso }: { cartao: Card | nul
   }
   return (
     <Sheet open={!!cartao} onClose={salvando ? () => {} : onClose} title={cartao ? `Pagar ${cartao.name}` : ''}>
-      <p className="leve pequeno" style={{ margin: 0 }}>Falta {money(falta)} na fatura de {monthName(month)}. Pagou só uma parte? Digite o valor pago.</p>
+      <p className="leve pequeno" style={{ margin: 0, textAlign: 'center' }}>Falta {money(falta)} na fatura de {monthName(month)}</p>
       <div className="visor entra cabe"><Cartaz value={c.value} size="g" /></div>
       <Teclado onKey={salvando ? () => {} : c.press} />
-      <div className="campo"><span>Quem pagou</span>
-        <div className="chips">{s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => { if (!salvando) { setQuem(m.user_id); setConta(contaPadrao(s.accounts, m.user_id)) } }}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>)}</div>
+      <div className="atalhos-pag">
+        <button type="button" aria-expanded={painel === 'conta'} onClick={() => setPainel(p => p === 'conta' ? null : 'conta')}>
+          {conta ? (s.accounts.find(a => a.id === conta)?.name ?? 'Conta') : 'Sem conta'} · {s.memberName(quem)}
+        </button>
+        <button type="button" aria-expanded={painel === 'dia'} onClick={() => setPainel(p => p === 'dia' ? null : 'dia')}>
+          {dia === today() ? 'Pago hoje' : `Pago ${dayMonth(dia)}`}
+        </button>
       </div>
-      <EscolherConta value={conta} onChange={salvando ? () => {} : setConta} titulo="Saiu de qual conta" />
-      <label className="campo"><span>Dia</span><input className="entrada" type="date" value={dia} onChange={e => setDia(e.target.value || today())} disabled={salvando} /></label>
+      {(painel === 'conta' || !conta) && (
+        <div className="detalhes-pag">
+          <div className="campo"><span>Quem pagou</span>
+            <div className="chips">{s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => { if (!salvando) { setQuem(m.user_id); setConta(contaPadrao(s.accounts, m.user_id)) } }}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>)}</div>
+          </div>
+          <EscolherConta value={conta} onChange={salvando ? () => {} : setConta} titulo="Saiu de qual conta" />
+        </div>
+      )}
+      {painel === 'dia' && (
+        <div className="detalhes-pag">
+          <label className="campo"><span>Dia do pagamento</span><input className="entrada" type="date" value={dia} onChange={e => setDia(e.target.value || today())} disabled={salvando} /></label>
+        </div>
+      )}
       {c.value > 0 && avisos.map((msg, i) => <p key={i} className="aviso">{msg}</p>)}
-      <button className="btn folha cheio" style={{ marginTop: 20 }} onClick={pagar} disabled={c.value <= 0 || salvando}>
-        {salvando ? 'Salvando…' : precisaConfirmar ? 'Confira o aviso · toque de novo para pagar' : `Salvar pagamento · ${money(c.value)}`}
+      <button className="btn cheio" style={{ marginTop: 6 }} onClick={pagar} disabled={c.value <= 0 || salvando}>
+        {salvando ? 'Salvando…' : precisaConfirmar ? 'Confira o aviso · toque de novo para pagar' : `Pagar · ${money(c.value)}`}
       </button>
     </Sheet>
   )

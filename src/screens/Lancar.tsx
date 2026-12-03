@@ -4,7 +4,7 @@ import {
   alertaDestinoErrado, alertaDuplicataTx, alertaSaldoInsuficiente,
   contaPadrao, contasDaPessoa, contaVale, invoiceMonth, mesDaConta,
 } from '../lib/finance'
-import { addMonths, money, monthOf, monthShort, today } from '../lib/format'
+import { addMonths, dayMonth, money, monthOf, monthShort, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import type { Kind, Method, Tx } from '../lib/types'
@@ -31,12 +31,13 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
   const [conta, setConta] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmadoPara, setConfirmadoPara] = useState('')
+  const [painel, setPainel] = useState<'meio' | 'detalhes' | null>(null)
 
   if (open && !aberto) {
     const pessoa = tx?.member_id ?? s.me?.user_id ?? null
     const k = tx?.kind ?? kindInicial
     const m = tx?.method ?? 'pix'
-    setAberto(true); setConfirmadoPara('')
+    setAberto(true); setConfirmadoPara(''); setPainel(null)
     setKind(k); c.set(tx ? +tx.amount : 0); setDesc(tx?.description ?? ''); setCat(tx?.category_id ?? null)
     setQuem(pessoa); setData(tx?.occurred_on ?? today()); setMetodo(m)
     setCartao(tx?.card_id ?? null); setParcelas(1); setAntiga(false); setPagas(1); setPrimeira(null)
@@ -143,6 +144,18 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
     onClose()
   }
 
+  const catSel = cats.find(k => k.id === cat)
+  const contaNome = contaEfetiva ? s.accounts.find(a => a.id === contaEfetiva)?.name : null
+  const mostraMeio = painel === 'meio'
+    || (kind === 'out' && metodo === 'credito' && (!card || parcelas > 1 || antiga))
+    || (kind === 'in' && !contaEfetiva && contasDaPessoa(s.accounts, quem).length > 1)
+  const meioLabel = kind === 'in'
+    ? (contaNome ?? 'Escolher conta')
+    : metodo === 'credito'
+      ? `💳 ${card?.name ?? 'Cartão'}${parcelas > 1 ? ` · ${parcelas}×` : ''}`
+      : `${METHODS.find(m => m.id === metodo)?.label ?? metodo}${contaNome ? ` · ${contaNome}` : ''}`
+  const detalhesLabel = `${catSel?.emoji ?? '📦'} ${catSel?.name ?? 'Categoria'} · ${data === today() ? 'Hoje' : dayMonth(data)}`
+
   return (
     <Sheet open={open} onClose={busy ? () => {} : onClose} title={editando ? 'Lançamento' : kind === 'in' ? 'Entrou dinheiro' : 'Saiu dinheiro'}>
       {!editando && (
@@ -155,91 +168,114 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
       <div className={`visor ${kind === 'in' ? 'entra' : 'sai'} cabe`}><Cartaz value={c.value} size="g" /></div>
       <Teclado onKey={c.press} />
 
-      <label className="campo"><span>{kind === 'in' ? 'De onde veio' : 'Com o quê'}</span>
-        <input className="entrada" value={desc} onChange={e => setDesc(e.target.value)}
-          placeholder={kind === 'in' ? 'Salário, freela, venda…' : 'Farmácia, gasolina, pizza…'} maxLength={60} /></label>
+      <input
+        className="entrada"
+        value={desc}
+        onChange={e => setDesc(e.target.value)}
+        placeholder={kind === 'in' ? 'De onde veio? (Salário, freela…)' : 'Com o quê? (Mercado, café, pizza…)'}
+        aria-label={kind === 'in' ? 'De onde veio' : 'Com o quê'}
+        maxLength={60}
+        style={{ minHeight: 44, marginBottom: 4 }}
+      />
 
-      <div className="campo"><span>Categoria</span>
-        <div className="chips">
-          {cats.map(k => <button key={k.id} className="chip" aria-pressed={cat === k.id} onClick={() => setCat(cat === k.id ? null : k.id)}>{k.emoji} {k.name}</button>)}
-        </div>
+      <div className="atalhos-pag">
+        <button type="button" aria-expanded={mostraMeio} onClick={() => setPainel(p => p === 'meio' ? null : 'meio')}>
+          {meioLabel}
+        </button>
+        <button type="button" aria-expanded={painel === 'detalhes'} onClick={() => setPainel(p => p === 'detalhes' ? null : 'detalhes')}>
+          {detalhesLabel}
+        </button>
       </div>
 
-      <div className="campo"><span>{kind === 'in' ? 'Quem recebeu' : 'Quem gastou'}</span>
-        <div className="chips">
-          {s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => {
-            setQuem(m.user_id)
-            if (!editando) setConta(kind === 'in' && contasDaPessoa(s.accounts, m.user_id).length > 1 ? null : metodo === 'dinheiro' ? null : contaPadrao(s.accounts, m.user_id))
-          }}>
-            <Adesivo fruit={m.fruit} size={22} /> {m.name}</button>)}
-        </div>
-      </div>
-
-      <label className="campo"><span>{emAndamento ? 'Dia da compra (se não lembrar, deixe hoje)' : 'Dia'}</span>
-        <input className="entrada" type="date" value={data} onChange={e => setData(e.target.value || today())} disabled={parcelado} /></label>
-
-      {kind === 'out' && (
-        <div className="campo"><span>Como pagou</span>
-          <div className="chips">
-            {METHODS.filter(m => m.id !== 'vale' || vale).map(m => <button key={m.id} className="chip" aria-pressed={metodo === m.id} disabled={parcelado}
-              onClick={() => { setMetodo(m.id as Method); if (m.id === 'credito' && !cartao) setCartao(cards[0]?.id ?? null); if (m.id === 'dinheiro') setConta(null); else if (m.id === 'vale') setConta(vale?.id ?? null); else if (!conta || ehVale(conta)) setConta(contaPadrao(s.accounts, quem)) }}>{m.label}</button>)}
-          </div>
-          {metodo === 'credito' && (cards.length ? (
-            <>
-              <div className="chips" style={{ marginTop: 8 }}>
-                {cards.map(k => <button key={k.id} className="chip" aria-pressed={cartao === k.id} disabled={parcelado} onClick={() => setCartao(k.id)}>💳 {k.name}</button>)}
+      {mostraMeio && (
+        <div className="detalhes-pag">
+          {kind === 'out' && (
+            <div className="campo"><span>Como pagou</span>
+              <div className="chips">
+                {METHODS.filter(m => m.id !== 'vale' || vale).map(m => <button key={m.id} className="chip" aria-pressed={metodo === m.id} disabled={parcelado}
+                  onClick={() => { setMetodo(m.id as Method); if (m.id === 'credito' && !cartao) setCartao(cards[0]?.id ?? null); if (m.id === 'dinheiro') setConta(null); else if (m.id === 'vale') setConta(vale?.id ?? null); else if (!conta || ehVale(conta)) setConta(contaPadrao(s.accounts, quem)) }}>{m.label}</button>)}
               </div>
-              {!editando && (
+              {metodo === 'credito' && (cards.length ? (
                 <>
-                  <label className="campo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <input type="checkbox" checked={antiga} onChange={e => { setAntiga(e.target.checked); if (e.target.checked) setParcelas(p => Math.max(2, p)) }} style={{ width: 22, height: 22 }} />
-                    <span style={{ margin: 0 }}>Compra antiga, com parcelas já pagas</span>
-                  </label>
-                  <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>{antiga ? 'Total de parcelas da compra' : 'Parcelas'}</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
-                    <button className="fechar" onClick={() => setParcelas(p => Math.max(antiga ? 2 : 1, p - 1))} aria-label="Menos parcelas">−</button>
-                    <b className="num" style={{ minWidth: 70, textAlign: 'center' }}>{parcelas === 1 ? 'À vista' : `${parcelas}×`}</b>
-                    <button className="fechar" onClick={() => setParcelas(p => Math.min(48, p + 1))} aria-label="Mais parcelas">+</button>
-                    {!antiga && c.value > 0 && primeiraFatura && (
-                      <span className="pequeno leve">{parcelas > 1 ? `${parcelas}× de ${money(valorParcela)}, ` : ''}1ª na fatura de {monthShort(primeiraFatura)}</span>
-                    )}
+                  <div className="chips" style={{ marginTop: 8 }}>
+                    {cards.map(k => <button key={k.id} className="chip" aria-pressed={cartao === k.id} disabled={parcelado} onClick={() => setCartao(k.id)}>💳 {k.name}</button>)}
                   </div>
-                  {antiga && card && (
+                  {!editando && (
                     <>
-                      <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>Quantas já foram pagas</div>
+                      <label className="campo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <input type="checkbox" checked={antiga} onChange={e => { setAntiga(e.target.checked); if (e.target.checked) setParcelas(p => Math.max(2, p)) }} style={{ width: 22, height: 22 }} />
+                        <span style={{ margin: 0 }}>Compra antiga, com parcelas já pagas</span>
+                      </label>
+                      <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>{antiga ? 'Total de parcelas da compra' : 'Parcelas'}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
-                        <button className="fechar" onClick={() => setPagas(Math.max(1, jaPagas - 1))} aria-label="Menos parcelas pagas">−</button>
-                        <b className="num" style={{ minWidth: 70, textAlign: 'center' }}>{jaPagas}</b>
-                        <button className="fechar" onClick={() => setPagas(Math.min(parcelas - 1, jaPagas + 1))} aria-label="Mais parcelas pagas">+</button>
+                        <button className="fechar" onClick={() => setParcelas(p => Math.max(antiga ? 2 : 1, p - 1))} aria-label="Menos parcelas">−</button>
+                        <b className="num" style={{ minWidth: 70, textAlign: 'center' }}>{parcelas === 1 ? 'À vista' : `${parcelas}×`}</b>
+                        <button className="fechar" onClick={() => setParcelas(p => Math.min(48, p + 1))} aria-label="Mais parcelas">+</button>
+                        {!antiga && c.value > 0 && primeiraFatura && (
+                          <span className="pequeno leve">{parcelas > 1 ? `${parcelas}× de ${money(valorParcela)}, ` : ''}1ª na fatura de {monthShort(primeiraFatura)}</span>
+                        )}
                       </div>
-                      <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>A próxima parcela vence na fatura de</div>
-                      <div className="chips" style={{ marginTop: 6 }}>
-                        {proximas.map(m => <button key={m} className="chip" aria-pressed={mesInicial === m} onClick={() => setPrimeira(m)}>{monthShort(m)}</button>)}
-                      </div>
-                      {c.value > 0 && (
-                        <p className="aviso">
-                          {faltam === 1 ? `Falta 1 parcela de ${money(c.value)}` : `Faltam ${faltam} parcelas de ${money(c.value)}`}: a {jaPagas + 1}/{parcelas} em {monthShort(mesInicial)}
-                          {faltam > 1 ? ` e a última em ${monthShort(addMonths(mesInicial, faltam - 1))}` : ''}.
-                        </p>
+                      {antiga && card && (
+                        <>
+                          <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>Quantas já foram pagas</div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
+                            <button className="fechar" onClick={() => setPagas(Math.max(1, jaPagas - 1))} aria-label="Menos parcelas pagas">−</button>
+                            <b className="num" style={{ minWidth: 70, textAlign: 'center' }}>{jaPagas}</b>
+                            <button className="fechar" onClick={() => setPagas(Math.min(parcelas - 1, jaPagas + 1))} aria-label="Mais parcelas pagas">+</button>
+                          </div>
+                          <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>A próxima parcela vence na fatura de</div>
+                          <div className="chips" style={{ marginTop: 6 }}>
+                            {proximas.map(m => <button key={m} className="chip" aria-pressed={mesInicial === m} onClick={() => setPrimeira(m)}>{monthShort(m)}</button>)}
+                          </div>
+                          {c.value > 0 && (
+                            <p className="aviso">
+                              {faltam === 1 ? `Falta 1 parcela de ${money(c.value)}` : `Faltam ${faltam} parcelas de ${money(c.value)}`}: a {jaPagas + 1}/{parcelas} em {monthShort(mesInicial)}
+                              {faltam > 1 ? ` e a última em ${monthShort(addMonths(mesInicial, faltam - 1))}` : ''}.
+                            </p>
+                          )}
+                        </>
                       )}
                     </>
                   )}
+                  {parcelado && <p className="pequeno leve">Parcela {tx?.installment} de {tx?.installments}.</p>}
                 </>
-              )}
-              {parcelado && <p className="pequeno leve">Parcela {tx?.installment} de {tx?.installments}.</p>}
-            </>
-          ) : <p className="pequeno" style={{ color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Dinheiro › Cartões.</p>)}
+              ) : <p className="pequeno" style={{ color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Dinheiro › Cartões.</p>)}
+            </div>
+          )}
+
+          {(kind === 'in' || (metodo !== 'credito' && metodo !== 'dinheiro')) && (
+            <EscolherConta value={conta} onChange={id => { setConta(id); if (kind === 'out') { if (ehVale(id)) setMetodo('vale'); else if (metodo === 'vale') setMetodo('debito') } }} titulo={kind === 'in' ? 'Entrou em qual conta' : 'Saiu de qual conta'} />
+          )}
         </div>
       )}
 
-      {(kind === 'in' || (metodo !== 'credito' && metodo !== 'dinheiro')) && (
-        <EscolherConta value={conta} onChange={id => { setConta(id); if (kind === 'out') { if (ehVale(id)) setMetodo('vale'); else if (metodo === 'vale') setMetodo('debito') } }} titulo={kind === 'in' ? 'Entrou em qual conta' : 'Saiu de qual conta'} />
+      {painel === 'detalhes' && (
+        <div className="detalhes-pag">
+          <div className="campo"><span>Categoria</span>
+            <div className="chips">
+              {cats.map(k => <button key={k.id} className="chip" aria-pressed={cat === k.id} onClick={() => setCat(cat === k.id ? null : k.id)}>{k.emoji} {k.name}</button>)}
+            </div>
+          </div>
+
+          <div className="campo"><span>{kind === 'in' ? 'Quem recebeu' : 'Quem gastou'}</span>
+            <div className="chips">
+              {s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => {
+                setQuem(m.user_id)
+                if (!editando) setConta(kind === 'in' && contasDaPessoa(s.accounts, m.user_id).length > 1 ? null : metodo === 'dinheiro' ? null : contaPadrao(s.accounts, m.user_id))
+              }}>
+                <Adesivo fruit={m.fruit} size={22} /> {m.name}</button>)}
+            </div>
+          </div>
+
+          <label className="campo"><span>{emAndamento ? 'Dia da compra (se não lembrar, deixe hoje)' : 'Dia'}</span>
+            <input className="entrada" type="date" value={data} onChange={e => setData(e.target.value || today())} disabled={parcelado} /></label>
+        </div>
       )}
 
       {c.value > 0 && avisos.map((msg, i) => <p key={i} className="aviso">{msg}</p>)}
 
-      <button className={`btn cheio ${kind === 'in' ? 'folha' : 'tomate'}`} style={{ marginTop: 22 }} onClick={salvar} disabled={busy || c.value <= 0}>
-        {busy ? 'Salvando…' : precisaConfirmar ? 'Confira o aviso · toque de novo para salvar' : editando ? 'Salvar alterações' : kind === 'in' ? 'Anotar entrada' : 'Anotar gasto'}
+      <button className="btn cheio" style={{ marginTop: 6 }} onClick={salvar} disabled={busy || c.value <= 0}>
+        {busy ? 'Salvando…' : precisaConfirmar ? 'Confira o aviso · toque de novo para salvar' : editando ? 'Salvar alterações' : kind === 'in' ? `Anotar entrada · ${money(c.value)}` : `Anotar gasto · ${money(c.value)}`}
       </button>
       {editando && (
         <div className="acoes" style={{ marginTop: 10 }}>
