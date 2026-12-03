@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Bell, Broom, FileSpreadsheet, ShoppingBasket, Sparkles, UtensilsCrossed, Wallet } from 'lucide-react'
+import { Bell, Broom, ChevronRight, FileSpreadsheet, ShoppingBasket, UtensilsCrossed, Wallet } from 'lucide-react'
 import { avisoTeste, desligarAvisos, estadoAvisos, ligarAvisos, type Estado } from '../lib/avisos'
 import { accountBalance, choreStatus } from '../lib/finance'
 import { dayMonth, firstName, money, monthOf, today } from '../lib/format'
@@ -85,7 +85,7 @@ export function Inicio({ ir }: { ir: Ir }) {
         >
           <div className="card-financeiro-rotulo">
             <span>Saldo total nas contas</span>
-            <Sparkles size={16} className="card-financeiro-brilho" />
+            <ChevronRight size={18} className="card-financeiro-brilho" aria-hidden />
           </div>
           <div className="card-financeiro-valor cabe">
             <Cartaz value={nasContas} size="xg" contar="saldo" />

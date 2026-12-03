@@ -1,6 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Sparkles } from 'lucide-react'
 import { CARD_COLORS, GOAL_COLORS, METHODS } from '../lib/catalog'
 import {
   alertaDuplicataFatura, alertaSaldoInsuficiente, billsFor, contaPadrao,
@@ -82,7 +81,6 @@ export function Etiqueta({
       <div className="card-financeiro-topo">
         <div className="card-financeiro-rotulo">
           <span>{rotulo}</span>
-          <Sparkles size={16} className="card-financeiro-brilho" />
         </div>
         <div className="card-financeiro-valor cabe">
           <Cartaz value={valor} size="xg" contar={saldo != null ? 'saldo' : undefined} />
