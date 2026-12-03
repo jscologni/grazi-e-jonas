@@ -158,7 +158,7 @@ export function faturasAPagar(cards: Card[], txs: Tx[], pays: CardPayment[], hoj
   return soma
 }
 
-const ehContaEmpresa = (name: string) => /\b(pj|empresa|mei|cnpj|empresarial)\b/.test(norm(name))
+export const ehContaEmpresa = (name: string) => /\b(pj|empresa|mei|cnpj|empresarial)\b/.test(norm(name))
 
 /** Contas bancárias (não alimentação) ativas pertencentes a uma pessoa */
 export const contasDaPessoa = (accounts: Account[], member: string | null | undefined) =>
@@ -229,4 +229,17 @@ export function alertaDestinoErrado(kind: Kind, desc: string): string | null {
   if (/\btransfer|\benviei (pro|para|pra)\b|\bmandei (pro|para|pra)\b/.test(d))
     return 'Se foi passagem de dinheiro entre contas de vocês (ex: PJ ↔ Pessoal), lance em Dinheiro › Saldos › Transferir.'
   return null
+}
+
+/** Resume quanto foi passado no crédito dentro do mês vs. o que já está na fatura seguinte */
+export function controleCartaoMes(month: string, cards: Card[], txs: Tx[], pays: CardPayment[]) {
+  const ym = month.slice(0, 7)
+  const ativos = cards.filter(c => !c.archived)
+  const proxMes = addMonths(month, 1)
+  const compradoNoMes = txs
+    .filter(t => t.kind === 'out' && t.method === 'credito' && t.occurred_on.slice(0, 7) === ym)
+    .reduce((a, t) => a + +t.amount, 0)
+  const faturasDoMes = ativos.reduce((a, c) => a + invoice(c, month, txs, pays).total, 0)
+  const proximoMes = ativos.reduce((a, c) => a + invoice(c, proxMes, txs, pays).total, 0)
+  return { compradoNoMes, faturasDoMes, proximoMes, proxMes }
 }

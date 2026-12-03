@@ -21,7 +21,7 @@ const TELAS = {
 const posicao = (a: Aba) => ABAS.findIndex(x => x.id === a)
 
 const lerAba = (): Aba => {
-  const h = location.hash.replace('#', '') as Aba
+  const h = location.hash.replace('#', '').split('/')[0] as Aba
   return ABAS.some(a => a.id === h) ? h : 'inicio'
 }
 

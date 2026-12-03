@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import {
   alertaDestinoErrado, alertaDuplicataFatura, alertaDuplicataTx,
-  alertaSaldoInsuficiente, contaPadrao, contasDaPessoa,
+  alertaSaldoInsuficiente, contaPadrao, contasDaPessoa, controleCartaoMes, ehContaEmpresa,
 } from '../src/lib/finance.ts'
-import type { Account, CardPayment, Tx } from '../src/lib/types.ts'
+import type { Account, Card, CardPayment, Tx } from '../src/lib/types.ts'
 
 const GRAZI = 'u-grazi'
 const contas: Account[] = [
@@ -37,5 +37,14 @@ assert.match(alertaDuplicataFatura('c1', 225, '2026-11-10', pays) ?? '', /225,00
 assert.match(alertaDestinoErrado('out', 'Pagamento fatura nubank') ?? '', /Pagar fatura/)
 assert.match(alertaDestinoErrado('out', 'Transferência para pessoal') ?? '', /Transferir/)
 assert.equal(alertaDestinoErrado('out', 'Mercado Bistek'), null)
+
+// 5) Controle mensal do cartão (compras no mês vs. fatura seguinte) e identificação PJ
+assert.equal(ehContaEmpresa('Nubank PJ'), true)
+assert.equal(ehContaEmpresa('Nubank Pessoal'), false)
+const cartoes = [{ id: 'c1', name: 'Nubank Grazi', color: 'uva', closing_day: 3, due_day: 10, limit_amount: 4000, owner: GRAZI, archived: false, created_at: '2026-10-01' }] as Card[]
+const ctrl = controleCartaoMes('2026-11-01', cartoes, txs, pays)
+assert.equal(ctrl.compradoNoMes, 110.26)
+assert.equal(ctrl.faturasDoMes, 0)
+assert.equal(ctrl.proximoMes, 110.26)
 
 console.log('ok: travas financeiras validadas')
