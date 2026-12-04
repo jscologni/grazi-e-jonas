@@ -24,6 +24,7 @@ export interface Card { id: string; name: string; color: string; closing_day: nu
 export interface Bill {
   id: string; name: string; emoji: string; amount: number; due_day: number; variable: boolean
   category_id: string | null; active: boolean
+  start_month?: string | null; installments?: number | null
 }
 export interface Tx {
   id: string; kind: Kind; amount: number; description: string; category_id: string | null

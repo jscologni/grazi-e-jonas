@@ -85,7 +85,7 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
 
       {aba === 'mes' && <Lancamentos month={month} txs={txsEscopo} />}
       {aba === 'saldos' && <Saldos />}
-      {aba === 'contas' && <Contas month={month} />}
+      {aba === 'contas' && <Contas month={month} setMonth={setMonth} />}
       {aba === 'cartoes' && <Cartoes month={month} />}
       {aba === 'caixinhas' && <Caixinhas month={month} />}
     </div>
@@ -430,7 +430,7 @@ export function LinhaTx({ t, onClick }: { t: Tx; onClick: () => void }) {
 }
 
 /* ------------------------------------------------------------------ contas fixas */
-function Contas({ month }: { month: string }) {
+function Contas({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
   const s = useStore()
   const estados = billsFor(month, s.bills, s.txs)
   const [pagar, setPagar] = useState<BillState | null>(null)
@@ -445,9 +445,9 @@ function Contas({ month }: { month: string }) {
         <div className="bloco papel"><div className="pequeno" style={{ fontWeight: 700 }}>Total do mês</div><div className="cabe"><Cartaz value={total} size="m" /></div></div>
       </div>
       <div className="secao"><h2 className="subtitulo">Vencimentos</h2>
-        <button className="btn pequeno banana" onClick={() => setEditar('nova')}>+ Conta fixa</button></div>
+        <button className="btn pequeno banana" onClick={() => setEditar('nova')}>+ Conta</button></div>
       {estados.length === 0
-        ? <div className="vazio"><span className="emoji">🧾</span>Cadastre aluguel, luz, internet… Elas aparecem sozinhas todo mês, com aviso de vencimento.</div>
+        ? <div className="vazio"><span className="emoji">🧾</span>Cadastre contas fixas (aluguel, luz…) ou parceladas fora do cartão (ex: viagem em 10×).</div>
         : <div className="folha-lista">
           {estados.map(e => (
             <div className="linha carimbavel" key={e.bill.id}>
@@ -456,6 +456,7 @@ function Contas({ month }: { month: string }) {
               <button className="meio" onClick={() => setPagar(e)} style={{ textAlign: 'left' }}>
                 <div className="nome">{e.bill.name}</div>
                 <div className="info">
+                  {e.installment && e.bill.installments ? `parcela ${e.installment}/${e.bill.installments} · ` : ''}
                   {e.paid?.card_id ? `no cartão ${s.cards.find(k => k.id === e.paid!.card_id)?.name ?? ''} · fatura de ${monthShort(e.paid.month)}` : e.paid ? `paga em ${dayMonth(e.paid.occurred_on)} por ${s.memberName(e.paid.member_id)}` : `vence ${dayMonth(iso(e.due))}`}
                   {e.bill.variable && !e.paid ? ' · valor muda' : ''}
                 </div>
@@ -470,7 +471,7 @@ function Contas({ month }: { month: string }) {
           ))}
         </div>}
       <PagarConta estado={pagar} month={month} onClose={() => setPagar(null)} />
-      <EditarConta conta={editar} onClose={() => setEditar(null)} />
+      <EditarConta conta={editar} month={month} onCriouMes={setMonth} onClose={() => setEditar(null)} />
     </>
   )
 }
@@ -513,8 +514,11 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
     setSalvando(true)
     try {
       const contasCat = s.categories.find(k => k.kind === 'out' && k.name === 'Contas')
+      const desc = estado.bill.installments && estado.installment
+        ? `${estado.bill.name} (${estado.installment}/${estado.bill.installments})`
+        : estado.bill.name
       const { error } = await supabase.from('transactions').insert({
-        kind: 'out', amount: c.value, description: estado.bill.name, category_id: estado.bill.category_id ?? contasCat?.id ?? null,
+        kind: 'out', amount: c.value, description: desc, category_id: estado.bill.category_id ?? contasCat?.id ?? null,
         member_id: quem, method: metodo, bill_id: estado.bill.id,
         ...(card && fatura
           ? { occurred_on: dia, month: fatura, card_id: card.id, account_id: null, installment: 1, installments: 1 }
@@ -598,51 +602,118 @@ function PagarConta({ estado, month, onClose }: { estado: BillState | null; mont
   )
 }
 
-const EMOJIS_CONTA = ['🏠', '💡', '💧', '📶', '📱', '🔥', '🚗', '🏥', '🎓', '📺', '🏋️', '🐾', '🧾']
-function EditarConta({ conta, onClose }: { conta: Bill | 'nova' | null; onClose: () => void }) {
+const EMOJIS_CONTA = ['🧾', '✈️', '🏠', '💡', '💧', '📶', '📱', '🔥', '🚗', '🏥', '🎓', '📺', '🏋️', '🐾']
+function EditarConta({ conta, month, onCriouMes, onClose }: { conta: Bill | 'nova' | null; month: string; onCriouMes: (m: string) => void; onClose: () => void }) {
   const s = useStore()
   const c = useCents(0)
+  const [salvando, setSalvando] = useState(false)
   const [chave, setChave] = useState<string | null>(null)
+  const [parcelada, setParcelada] = useState(false)
+  const [parcelas, setParcelas] = useState(10)
+  const [primeiroVenc, setPrimeiroVenc] = useState(today())
   const [f, setF] = useState({ name: '', emoji: '🧾', due_day: 10, variable: false, category_id: null as string | null })
   const k = conta === 'nova' ? 'nova' : conta?.id ?? null
   if (k && chave !== k) {
-    setChave(k)
-    if (conta === 'nova' || !conta) { setF({ name: '', emoji: '🧾', due_day: 10, variable: false, category_id: null }); c.set(0) }
-    else { setF({ name: conta.name, emoji: conta.emoji, due_day: conta.due_day, variable: conta.variable, category_id: conta.category_id }); c.set(+conta.amount) }
+    setChave(k); setSalvando(false)
+    if (conta === 'nova' || !conta) {
+      setParcelada(false); setParcelas(10); setPrimeiroVenc(today())
+      setF({ name: '', emoji: '🧾', due_day: 10, variable: false, category_id: null }); c.set(0)
+    } else {
+      const p = !!(conta.start_month && conta.installments)
+      setParcelada(p); setParcelas(conta.installments ?? 10)
+      setPrimeiroVenc(conta.start_month ? iso(dueDate(conta.start_month, conta.due_day)) : today())
+      setF({ name: conta.name, emoji: conta.emoji, due_day: conta.due_day, variable: conta.variable, category_id: conta.category_id })
+      c.set(p ? +conta.amount * (conta.installments ?? 1) : +conta.amount)
+    }
   }
   if (!k && chave) setChave(null)
+  const nParcelas = Math.max(2, Math.min(120, Math.round(parcelas || 2)))
+  const valorParcela = parcelada && nParcelas > 0 ? Math.round(c.cents / nParcelas) / 100 : c.value
+  const dataInicio = primeiroVenc || today()
+  const mesInicio = monthOf(dataInicio)
+  const diaVenc = Math.min(31, Math.max(1, Number(dataInicio.slice(8, 10)) || 1))
+
   const salvar = async () => {
+    if (salvando) return
     if (!f.name.trim()) return s.toast('Dê um nome para a conta', 'erro')
-    const row = { ...f, name: f.name.trim(), amount: c.value, due_day: Math.min(31, Math.max(1, f.due_day || 1)) }
-    const { error } = conta === 'nova' ? await supabase.from('bills').insert(row) : await supabase.from('bills').update(row).eq('id', (conta as Bill).id)
-    if (error) return s.toast(say(error), 'erro')
-    await s.reload(); onClose()
+    if (parcelada && c.value <= 0) return s.toast('Digite o valor total', 'erro')
+    setSalvando(true)
+    try {
+      const row = {
+        name: f.name.trim(),
+        emoji: f.emoji,
+        amount: parcelada ? valorParcela : c.value,
+        due_day: parcelada ? diaVenc : Math.min(31, Math.max(1, f.due_day || 1)),
+        variable: parcelada ? false : f.variable,
+        category_id: f.category_id,
+        start_month: (parcelada ? mesInicio : null) as string | null,
+        installments: (parcelada ? nParcelas : null) as number | null,
+      }
+      const { error } = conta === 'nova' ? await supabase.from('bills').insert(row) : await supabase.from('bills').update(row).eq('id', (conta as Bill).id)
+      if (error) { setSalvando(false); return s.toast(say(error), 'erro') }
+      if (parcelada) {
+        s.toast(`${f.name.trim()} · ${nParcelas}× de ${money(valorParcela)} (1ª em ${dayMonth(dataInicio)})`)
+        if (conta === 'nova' && mesInicio !== month) onCriouMes(mesInicio)
+      }
+      await s.reload(); onClose()
+    } catch {
+      setSalvando(false); s.toast('Erro ao salvar conta', 'erro')
+    }
   }
   const arquivar = async () => {
-    if (!conta || conta === 'nova') return
-    const { error } = await supabase.from('bills').update({ active: false }).eq('id', conta.id)
-    if (error) return s.toast(say(error), 'erro')
-    s.toast(`${conta.name} não aparece mais nos próximos meses`); await s.reload(); onClose()
+    if (!conta || conta === 'nova' || salvando) return
+    setSalvando(true)
+    try {
+      const { error } = await supabase.from('bills').update({ active: false }).eq('id', conta.id)
+      if (error) { setSalvando(false); return s.toast(say(error), 'erro') }
+      s.toast(`${conta.name} não aparece mais nos próximos meses`); await s.reload(); onClose()
+    } catch {
+      setSalvando(false)
+    }
   }
   return (
-    <Sheet open={!!conta} onClose={onClose} title={conta === 'nova' ? 'Nova conta fixa' : 'Editar conta'}>
-      <label className="campo"><span>Nome</span><input className="entrada" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Aluguel, luz, internet…" /></label>
-      <div className="chips" style={{ marginTop: 10 }}>{EMOJIS_CONTA.map(e => <button key={e} className="chip" aria-pressed={f.emoji === e} onClick={() => setF({ ...f, emoji: e })} style={{ fontSize: 20 }}>{e}</button>)}</div>
-      <div className="visor sai" style={{ minHeight: 80 }}><Cartaz value={c.value} size="g" /></div>
-      <Teclado onKey={c.press} />
-      <div className="lado">
-        <label className="campo"><span>Vence todo dia</span>
-          <input className="entrada num" type="number" min={1} max={31} inputMode="numeric" value={f.due_day} onChange={e => setF({ ...f, due_day: Number(e.target.value) })} /></label>
-        <label className="campo" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 40 }}>
-          <input type="checkbox" checked={f.variable} onChange={e => setF({ ...f, variable: e.target.checked })} style={{ width: 22, height: 22 }} />
-          <span style={{ margin: 0 }}>Valor muda</span></label>
+    <Sheet open={!!conta} onClose={salvando ? () => {} : onClose} title={conta === 'nova' ? (parcelada ? 'Nova conta parcelada' : 'Nova conta fixa') : 'Editar conta'}>
+      <div className="segmento" style={{ marginBottom: 8 }}>
+        <button type="button" aria-pressed={!parcelada} onClick={() => !salvando && setParcelada(false)}>Fixa todo mês</button>
+        <button type="button" aria-pressed={parcelada} onClick={() => !salvando && setParcelada(true)}>Parcelada</button>
       </div>
+      <label className="campo"><span>Nome</span><input className="entrada" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={parcelada ? 'Viagem, curso, móveis…' : 'Aluguel, luz, internet…'} disabled={salvando} /></label>
+      <div className="chips" style={{ marginTop: 10 }}>{EMOJIS_CONTA.map(e => <button key={e} className="chip" aria-pressed={f.emoji === e} onClick={() => !salvando && setF({ ...f, emoji: e })} style={{ fontSize: 20 }}>{e}</button>)}</div>
+      {parcelada && <p className="pequeno leve" style={{ margin: '10px 0 -8px', textAlign: 'center', fontWeight: 700 }}>Valor total</p>}
+      <div className="visor sai cabe"><Cartaz value={c.value} size="g" /></div>
+      {parcelada && c.value > 0 && (
+        <p className="pequeno num" style={{ margin: '-6px 0 8px', textAlign: 'center', fontWeight: 750, color: 'var(--tinta)' }}>
+          {nParcelas}× de {money(valorParcela)}
+        </p>
+      )}
+      <Teclado onKey={salvando ? () => {} : c.press} />
+      {parcelada ? (
+        <>
+          <div className="lado">
+            <label className="campo"><span>Parcelas</span>
+              <input className="entrada num" type="number" min={2} max={120} inputMode="numeric" value={parcelas} onChange={e => setParcelas(Number(e.target.value))} disabled={salvando} /></label>
+            <label className="campo"><span>1º vencimento</span>
+              <input className="entrada" type="date" value={primeiroVenc} onChange={e => setPrimeiroVenc(e.target.value || today())} disabled={salvando} /></label>
+          </div>
+          <p className="pequeno leve" style={{ margin: '8px 2px 0' }}>
+            Vence todo dia {diaVenc} · de {monthShort(mesInicio)} até {monthShort(addMonths(mesInicio, nParcelas - 1))}. Depois da última, some sozinha.
+          </p>
+        </>
+      ) : (
+        <div className="lado">
+          <label className="campo"><span>Vence todo dia</span>
+            <input className="entrada num" type="number" min={1} max={31} inputMode="numeric" value={f.due_day} onChange={e => setF({ ...f, due_day: Number(e.target.value) })} disabled={salvando} /></label>
+          <label className="campo" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 40 }}>
+            <input type="checkbox" checked={f.variable} onChange={e => setF({ ...f, variable: e.target.checked })} style={{ width: 22, height: 22 }} disabled={salvando} />
+            <span style={{ margin: 0 }}>Valor muda</span></label>
+        </div>
+      )}
       <div className="campo"><span>Categoria</span>
-        <div className="chips">{s.categories.filter(x => x.kind === 'out' && !x.archived).map(x => <button key={x.id} className="chip" aria-pressed={f.category_id === x.id} onClick={() => setF({ ...f, category_id: x.id })}>{x.emoji} {x.name}</button>)}</div>
+        <div className="chips">{s.categories.filter(x => x.kind === 'out' && !x.archived).map(x => <button key={x.id} className="chip" aria-pressed={f.category_id === x.id} onClick={() => !salvando && setF({ ...f, category_id: x.id })}>{x.emoji} {x.name}</button>)}</div>
       </div>
       <div className="acoes">
-        {conta !== 'nova' && <button className="btn fantasma" onClick={arquivar}>Encerrar conta</button>}
-        <button className="btn" onClick={salvar}>Salvar</button>
+        {conta !== 'nova' && <button className="btn fantasma" onClick={arquivar} disabled={salvando}>Encerrar conta</button>}
+        <button className="btn" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
       </div>
     </Sheet>
   )

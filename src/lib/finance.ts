@@ -29,15 +29,27 @@ export function summary(month: string, txs: Tx[], moves: GoalMove[], accounts: A
 /** Mês da conta fixa que o pagamento quita. No cartão, `month` é o da fatura; vale o dia da cobrança. */
 export const mesDaConta = (t: Pick<Tx, 'card_id' | 'month' | 'occurred_on'>) => t.card_id ? monthOf(t.occurred_on) : t.month
 
-export type BillState = { bill: Bill; due: Date; paid?: Tx; days: number; status: 'paga' | 'vencida' | 'hoje' | 'logo' | 'aberta' }
+/** Parcela (1..N) de uma conta parcelada em `month`; `null` se não vence nesse mês ou se for fixa contínua */
+export function billInstallment(bill: Pick<Bill, 'start_month' | 'installments'>, month: string): number | null {
+  if (!bill.start_month || !bill.installments) return null
+  const [ay, am] = bill.start_month.split('-').map(Number)
+  const [by, bm] = month.split('-').map(Number)
+  const idx = (by - ay) * 12 + (bm - am) + 1
+  return idx >= 1 && idx <= bill.installments ? idx : null
+}
+
+export type BillState = { bill: Bill; due: Date; paid?: Tx; days: number; status: 'paga' | 'vencida' | 'hoje' | 'logo' | 'aberta'; installment?: number }
 export function billsFor(month: string, bills: Bill[], txs: Tx[]): BillState[] {
   const now = new Date()
-  return bills.filter(b => b.active).map(bill => {
+  return bills.flatMap(bill => {
+    if (!bill.active) return []
+    const installment = billInstallment(bill, month)
+    if (bill.start_month && bill.installments && installment === null) return []
     const due = dueDate(month, bill.due_day)
     const paid = txs.find(t => t.bill_id === bill.id && mesDaConta(t) === month)
     const days = daysBetween(now, due)
     const status: BillState['status'] = paid ? 'paga' : days < 0 ? 'vencida' : days === 0 ? 'hoje' : days <= 5 ? 'logo' : 'aberta'
-    return { bill, due, paid, days, status }
+    return [{ bill, due, paid, days, status, installment: installment ?? undefined }]
   }).sort((a, b) => (a.paid ? 1 : 0) - (b.paid ? 1 : 0) || a.due.getTime() - b.due.getTime())
 }
 

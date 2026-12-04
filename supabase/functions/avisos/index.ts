@@ -77,7 +77,7 @@ async function diario() {
   for (const casa of casas) {
     const itens: { nome: string; valor: number; d: number }[] = []
     const [{ data: bills }, { data: pagas }, { data: cards }, { data: compras }, { data: pagtos }] = await Promise.all([
-      db.from('bills').select('id, name, amount, due_day').eq('household_id', casa).eq('active', true),
+      db.from('bills').select('id, name, amount, due_day, start_month, installments').eq('household_id', casa).eq('active', true),
       // conta paga no cartão: `month` é o da fatura, então o mês da conta sai do dia da cobrança
       db.from('transactions').select('bill_id, month, card_id, occurred_on').eq('household_id', casa).not('bill_id', 'is', null)
         .or(`month.in.(${meses.join(',')}),and(card_id.not.is.null,occurred_on.gte.${meses[0]})`),
@@ -87,9 +87,17 @@ async function diario() {
     ])
     for (const mes of meses) {
       for (const b of bills ?? []) {
+        let rotulo = b.name
+        if (b.start_month && b.installments) {
+          const [ay, am] = b.start_month.split('-').map(Number)
+          const [by, bm] = mes.split('-').map(Number)
+          const idx = (by - ay) * 12 + (bm - am) + 1
+          if (idx < 1 || idx > b.installments) continue
+          rotulo = `${b.name} (${idx}/${b.installments})`
+        }
         const d = dias(hoje, venc(mes, b.due_day))
         const paga = (pagas ?? []).some(p => p.bill_id === b.id && (p.card_id ? `${p.occurred_on.slice(0, 8)}01` : p.month) === mes)
-        if (!paga && d >= -1 && d <= 3) itens.push({ nome: b.name, valor: +b.amount, d })
+        if (!paga && d >= -1 && d <= 3) itens.push({ nome: rotulo, valor: +b.amount, d })
       }
       for (const c of cards ?? []) {
         const total = (compras ?? []).filter(t => t.card_id === c.id && t.month === mes).reduce((a, t) => a + +t.amount, 0)

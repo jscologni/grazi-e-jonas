@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import {
   alertaDestinoErrado, alertaDuplicataFatura, alertaDuplicataTx,
-  alertaSaldoInsuficiente, contaPadrao, contasDaPessoa, controleCartaoMes, ehContaEmpresa,
+  alertaSaldoInsuficiente, billInstallment, billsFor, contaPadrao, contasDaPessoa, controleCartaoMes, ehContaEmpresa,
 } from '../src/lib/finance.ts'
-import type { Account, Card, CardPayment, Tx } from '../src/lib/types.ts'
+import type { Account, Bill, Card, CardPayment, Tx } from '../src/lib/types.ts'
 
 const GRAZI = 'u-grazi'
 const contas: Account[] = [
@@ -46,5 +46,19 @@ const ctrl = controleCartaoMes('2026-11-01', cartoes, txs, pays)
 assert.equal(ctrl.compradoNoMes, 110.26)
 assert.equal(ctrl.faturasDoMes, 0)
 assert.equal(ctrl.proximoMes, 110.26)
+
+// 6) Contas parceladas (ex: viagem em 10x fora do cartão)
+const bills: Bill[] = [
+  { id: 'fixa', name: 'Internet', emoji: '📶', amount: 120, due_day: 10, variable: false, category_id: null, active: true },
+  { id: 'viagem', name: 'Viagem', emoji: '✈️', amount: 500, due_day: 15, variable: false, category_id: null, active: true, start_month: '2027-01-01', installments: 10 },
+]
+assert.equal(billInstallment(bills[0], '2027-01-01'), null)
+assert.equal(billInstallment(bills[1], '2026-12-01'), null)
+assert.equal(billInstallment(bills[1], '2027-01-01'), 1)
+assert.equal(billInstallment(bills[1], '2027-10-01'), 10)
+assert.equal(billInstallment(bills[1], '2027-11-01'), null)
+assert.equal(billsFor('2026-12-01', bills, []).map(e => e.bill.id).join(','), 'fixa')
+assert.equal(billsFor('2027-01-01', bills, []).find(e => e.bill.id === 'viagem')?.installment, 1)
+assert.equal(billsFor('2027-11-01', bills, []).map(e => e.bill.id).join(','), 'fixa')
 
 console.log('ok: travas financeiras validadas')
