@@ -385,6 +385,40 @@ function ParaPagar({ month, setMonth, cards, bills, quem, soAbertos = false }: {
         <button className="btn pequeno fantasma" onClick={() => setEditarCartao('novo')}>+ Cartão</button>
       </div>
 
+      {cards.length > 0 && !soAbertos && (
+        <>
+          <div className="secao"><h2 className="subtitulo">{cards.length > 1 ? 'Cartões' : 'Cartão'}</h2></div>
+          <div style={{ display: 'grid', gap: 12 }}>
+            {cards.map(k => {
+              const f = invoice(k, month, s.txs, s.cardPays)
+              const n = s.txs.filter(t => t.card_id === k.id && t.month === month).length
+              const atual = invoiceMonth(today(), k)
+              const usado = [...new Set(s.txs.filter(t => t.card_id === k.id && t.month >= atual).map(t => t.month))]
+                .reduce((a, m) => a + invoice(k, m, s.txs, s.cardPays).falta, 0)
+              return (
+                <div key={k.id} className={`cartao cor-${k.color}`}>
+                  <button onClick={() => setFatura(k)} aria-label={`Ver as compras do ${k.name}`} style={{ textAlign: 'left', position: 'relative', zIndex: 1, display: 'grid', gap: 2, width: '100%' }}>
+                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <b style={{ fontSize: 18 }}>{k.name}</b>
+                      <span className="pequeno" style={{ opacity: 0.85 }}>vence {venceEm(k, month)}</span>
+                    </span>
+                    <span className="pequeno" style={{ opacity: 0.9, marginTop: 6 }}>{f.falta > 0 ? `Fatura de ${monthShort(month)} · falta pagar` : f.total > 0 ? `Fatura de ${monthShort(month)} paga ✓` : `Nenhuma compra na fatura de ${monthShort(month)}`}</span>
+                    <span className="cabe"><Cartaz value={f.falta > 0 ? f.falta : f.total} size="g" /></span>
+                    <span className="pequeno" style={{ opacity: 0.9, fontWeight: 700 }}>{n ? `ver ${n === 1 ? 'a compra' : `as ${n} compras`} ›` : 'abrir ›'}</span>
+                  </button>
+                  {k.limit_amount ? (
+                    <div style={{ marginTop: 10, position: 'relative', zIndex: 1 }}>
+                      <div className="barrinha"><i style={{ width: `${Math.min(100, (usado / +k.limit_amount) * 100)}%` }} /></div>
+                      <div className="pequeno" style={{ opacity: 0.85, marginTop: 4 }}>livre no limite: {money(Math.max(0, +k.limit_amount - usado))}</div>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
+
       <Sheet open={!!fatura} onClose={() => setFatura(null)} title={fatura ? `${fatura.name} · fatura de ${monthShort(month)}` : ''}>
         {fatura && (() => {
           const f = invoice(fatura, month, s.txs, s.cardPays)
