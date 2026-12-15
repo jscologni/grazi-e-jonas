@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Bell, Broom, ChevronRight, ShoppingBasket } from 'lucide-react'
 import { avisoTeste, desligarAvisos, estadoAvisos, ligarAvisos, type Estado } from '../lib/avisos'
-import { accountBalance, billsFor, choreStatus, ehContaEmpresa, faturasAbertas, gastosDoMes, porEscopo, type BillState } from '../lib/finance'
-import { dayMonth, firstName, iso, money, monthName, monthOf, today } from '../lib/format'
+import { accountBalance, billsFor, choreStatus, ehContaEmpresa, faturasAbertas, type BillState } from '../lib/finance'
+import { dayMonth, firstName, iso, money, monthOf, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import type { Card } from '../lib/types'
@@ -49,7 +49,6 @@ export function Inicio({ ir }: { ir: Ir }) {
     .filter(a => !ehContaEmpresa(a.name))
     .sort((a, b) => Number(ehVale(a)) - Number(ehVale(b)) || a.name.localeCompare(b.name))
   const saldoPJ = contasPJ.reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
-  const gastos = gastosDoMes(mes, porEscopo(contasPJ.length ? 'pessoal' : 'tudo', s).txs)
 
   // tudo o que falta pagar (faturas abertas e contas do mês), do vencimento mais próximo para o mais longe
   const pendentes = [
@@ -117,23 +116,13 @@ export function Inicio({ ir }: { ir: Ir }) {
               Para pagar · {quandoVence(pendentes[0].due)}
             </div>
             <div className="vence-nome">{pendentes[0].nome} · <span className="num">{money(pendentes[0].valor)}</span></div>
-            <button className="link pequeno" onClick={() => ir('dinheiro', 'apagar')}>
+            <button className="link pequeno" onClick={() => ir('dinheiro')}>
               {pendentes.length > 1 ? `+${pendentes.length - 1} · ver todas` : 'ver contas e cartões'} ›
             </button>
           </div>
           <button className="btn pequeno banana" onClick={pendentes[0].pagar}>Pagar</button>
         </div>
       )}
-
-      <button className="pj-faixa" style={ordem(3)} onClick={() => ir('dinheiro', 'gastos')} aria-label={`Ver os gastos de ${monthName(mes)}`}>
-        <div style={{ minWidth: 0 }}>
-          <b style={{ fontSize: 14.5 }}>Gastos de {monthName(mes)}</b>
-          <div className="pequeno leve num faixa-sub">{gastos.cartao > 0 ? `${money(gastos.cartao)} no cartão` : 'por categoria'}</div>
-        </div>
-        <span className="num" style={{ fontWeight: 800, fontSize: 16, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
-          {money(gastos.total)} <ChevronRight size={18} aria-hidden />
-        </span>
-      </button>
 
       <div className="grade2">
         <button className="card-acao feira" style={ordem(4)} onClick={() => ir('lista')}>

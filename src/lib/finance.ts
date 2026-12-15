@@ -12,20 +12,6 @@ export function invoiceMonth(purchase: string, card: Pick<Card, 'closing_day' | 
   return card.due_day <= card.closing_day ? addMonths(closing, 1) : closing
 }
 
-/** Resumo do mês. O saldo inicial de uma conta entra na sobra do mês em que ele foi registrado. */
-export function summary(month: string, txs: Tx[], moves: GoalMove[], accounts: Account[] = []) {
-  let entrou = 0, saiu = 0, guardou = 0
-  const inicial = accounts.filter(a => !a.archived && monthOf(a.initial_date) === month).reduce((t, a) => t + +a.initial_balance, 0)
-  for (const t of txs) {
-    if (t.month === month) {
-      if (t.kind === 'in') entrou += +t.amount
-      else saiu += +t.amount
-    }
-  }
-  for (const m of moves) if (m.month === month) guardou += +m.amount
-  return { inicial, entrou, saiu, guardou, sobra: inicial + entrou - saiu - guardou }
-}
-
 /** Mês da conta fixa que o pagamento quita. No cartão, `month` é o da fatura; vale o dia da cobrança. */
 export const mesDaConta = (t: Pick<Tx, 'card_id' | 'month' | 'occurred_on'>) => t.card_id ? monthOf(t.occurred_on) : t.month
 
@@ -131,12 +117,6 @@ export function accountBalance(acc: Account, txs: Tx[], pays: CardPayment[], tra
     if (t.from_account === acc.id) v -= +t.amount
   }
   return v
-}
-
-/** Soma do saldo de todas as contas ativas; null se ainda não há conta cadastrada */
-export function saldoContas(accounts: Account[], txs: Tx[], pays: CardPayment[], transf: Transfer[] = []) {
-  const ativas = accounts.filter(a => !a.archived)
-  return ativas.length ? ativas.reduce((t, a) => t + accountBalance(a, txs, pays, transf), 0) : null
 }
 
 /** Cartão alimentação ativo da casa (o da pessoa, se tiver) */
