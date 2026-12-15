@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bell, Broom, ChevronRight, FileSpreadsheet, ShoppingBasket } from 'lucide-react'
 import { avisoTeste, desligarAvisos, estadoAvisos, ligarAvisos, type Estado } from '../lib/avisos'
-import { accountBalance, billsFor, choreStatus, ehContaEmpresa, faturasAPagar, gastosAVistaDoMes, proximaFatura, summary } from '../lib/finance'
+import { accountBalance, billsFor, choreStatus, ehContaEmpresa, proximaFatura } from '../lib/finance'
 import { dayMonth, firstName, iso, money, monthOf, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
@@ -36,14 +36,12 @@ export function Inicio({ ir }: { ir: Ir }) {
   const bancos = s.accounts.filter(a => !a.archived)
   const contasPJ = bancos.filter(a => ehContaEmpresa(a.name))
   const contasCasa = bancos.filter(a => !ehContaEmpresa(a.name) && !ehVale(a))
+  const contasQuadrinhos = bancos
+    .filter(a => !ehContaEmpresa(a.name))
+    .sort((a, b) => Number(ehVale(a)) - Number(ehVale(b)) || a.name.localeCompare(b.name))
   const saldoCasa = (contasPJ.length ? contasCasa : bancos).reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
   const saldoPJ = contasPJ.reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
-  const pjIds = new Set(contasPJ.map(a => a.id))
-  const txsCasa = s.txs.filter(t => !t.account_id || !pjIds.has(t.account_id))
-  const res = summary(mes, txsCasa, s.moves, contasCasa)
-  const avista = gastosAVistaDoMes(mes, txsCasa)
   const contasAbertas = billsFor(mes, s.bills, s.txs).filter(e => !e.paid)
-  const faltaPagar = faturasAPagar(s.cards, s.txs, s.cardPays, today()) + contasAbertas.reduce((a, e) => a + +e.bill.amount, 0)
   const proxFatura = proximaFatura(s.cards, s.txs, s.cardPays, today())
   const proxConta = !proxFatura ? contasAbertas[0] ?? null : null
 
@@ -92,20 +90,19 @@ export function Inicio({ ir }: { ir: Ir }) {
           </div>
         </button>
 
-        <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-          <button className="card-dinheiro-item" style={{ textAlign: 'left' }} onClick={() => ir('dinheiro')}>
-            <span className="card-dinheiro-rotulo">Entrou</span>
-            <b className="card-dinheiro-val entra" style={{ fontSize: 15 }}>+ {money(res.entrou)}</b>
-          </button>
-          <button className="card-dinheiro-item" style={{ textAlign: 'left' }} onClick={() => ir('dinheiro')}>
-            <span className="card-dinheiro-rotulo">À vista</span>
-            <b className="card-dinheiro-val" style={{ fontSize: 15 }}>{money(avista)}</b>
-          </button>
-          <button className="card-dinheiro-item" style={{ textAlign: 'left' }} onClick={() => ir('dinheiro', 'apagar')}>
-            <span className="card-dinheiro-rotulo">Falta pagar</span>
-            <b className={`card-dinheiro-val ${faltaPagar > 0 ? 'sai' : 'entra'}`} style={{ fontSize: 15 }}>{money(faltaPagar)}</b>
-          </button>
-        </div>
+        {contasQuadrinhos.length > 0 && (
+          <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: `repeat(${Math.min(3, contasQuadrinhos.length)}, 1fr)` }}>
+            {contasQuadrinhos.map(a => {
+              const v = accountBalance(a, s.txs, s.cardPays, s.transfers)
+              return (
+                <button key={a.id} className="card-dinheiro-item" style={{ textAlign: 'left', minWidth: 0 }} onClick={() => ir('dinheiro', 'contas')}>
+                  <span className="card-dinheiro-rotulo" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
+                  <b className={`card-dinheiro-val ${v < 0 ? 'sai' : v > 0 ? 'entra' : ''}`} style={{ fontSize: 15 }}>{money(v)}</b>
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {contasPJ.length > 0 && (
