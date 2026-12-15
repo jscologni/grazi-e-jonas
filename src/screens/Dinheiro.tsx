@@ -4,7 +4,7 @@ import { Search } from 'lucide-react'
 import { CARD_COLORS, GOAL_COLORS, METHODS } from '../lib/catalog'
 import {
   alertaDuplicataFatura, alertaSaldoInsuficiente, billsFor, contaPadrao,
-  ehContaEmpresa, entrouNoMes, faturasAPagar, gastosDoMes, goalProgress, invoice, invoiceMonth,
+  ehContaEmpresa, ehGastoDoMes, entrouNoMes, faturasAPagar, gastosDoMes, goalProgress, invoice, invoiceMonth,
   porEscopo, saldoContas, summary, type BillState,
 } from '../lib/finance'
 import { addMonths, dayMonth, dueDate, iso, monthName, monthOf, monthShort, money, norm, parseISO, today } from '../lib/format'
@@ -227,17 +227,17 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
   const ym = month.slice(0, 7)
   const q = norm(busca)
 
-  // Em "Gastos" entram as compras do mês pela data (à vista e no cartão); no resto, o movimento real com as faturas pagas
+  // Em "Gastos": à vista pela data e no crédito cada parcela no mês da fatura; no resto, o movimento real com as faturas pagas
   const base = useMemo<MovExtrato[]>(() => {
     const doMes: MovExtrato[] = txs
-      .filter(t => t.occurred_on.slice(0, 7) === ym && (filtro !== 'gastos' || t.kind === 'out'))
+      .filter(t => filtro === 'gastos' ? ehGastoDoMes(t, month) : t.occurred_on.slice(0, 7) === ym)
       .map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount }))
     if (filtro === 'gastos') return doMes
     const pagtosCartao: MovExtrato[] = pays
       .filter(p => p.paid_on.slice(0, 7) === ym)
       .map(p => ({ tipo: 'pay' as const, id: `pay-${p.id}`, dia: p.paid_on, pay: p, valor: +p.amount }))
     return [...doMes, ...pagtosCartao]
-  }, [filtro, txs, pays, ym])
+  }, [filtro, txs, pays, month, ym])
 
   const lista = useMemo(() => {
     return base.filter(m => {
@@ -272,10 +272,10 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
   const porCategoria = useMemo(() => {
     const m = new Map<string, number>()
     for (const t of txs) {
-      if (t.occurred_on.slice(0, 7) === ym && t.kind === 'out') m.set(t.category_id ?? '-', (m.get(t.category_id ?? '-') ?? 0) + +t.amount)
+      if (ehGastoDoMes(t, month)) m.set(t.category_id ?? '-', (m.get(t.category_id ?? '-') ?? 0) + +t.amount)
     }
     return [...m.entries()].sort((a, b) => b[1] - a[1])
-  }, [txs, ym])
+  }, [txs, month])
   const maior = porCategoria[0]?.[1] ?? 0
   const cat = (id: string | null) => s.categories.find(k => k.id === id)
 

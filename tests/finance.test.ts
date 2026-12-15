@@ -64,9 +64,11 @@ assert.equal(prox?.month, '2026-12-01')
 assert.equal(prox?.falta, 110.26)
 assert.equal(gastosAVistaDoMes('2026-12-01', txs), 0)
 assert.equal(faturasAbertas(cartoes, txs, pays, '2026-12-05').length, 1)
-// gastos do mês contam a compra no cartão pela data dela (nov), e o pagamento da fatura não entra de novo
-assert.deepEqual(gastosDoMes('2026-11-01', txs), { total: 110.26, cartao: 110.26 })
-assert.deepEqual(gastosDoMes('2026-12-01', txs), { total: 0, cartao: 0 })
+// no crédito, a parcela conta no mês da fatura (comprada 28/11, fatura de dez); pagamento da fatura não entra de novo
+assert.deepEqual(gastosDoMes('2026-11-01', txs), { total: 0, cartao: 0 })
+assert.deepEqual(gastosDoMes('2026-12-01', txs), { total: 110.26, cartao: 110.26 })
+// à vista conta pela data
+assert.deepEqual(gastosDoMes('2026-11-01', [{ ...txs[0], method: 'pix', card_id: null }]), { total: 110.26, cartao: 0 })
 assert.equal(entrouNoMes('2026-11-01', txs), 0)
 
 console.log('ok: travas financeiras validadas')

@@ -194,12 +194,15 @@ export function gastosAVistaDoMes(month: string, txs: Tx[]) {
     .reduce((a, t) => a + +t.amount, 0)
 }
 
-/** Tudo o que foi gasto no mês pela data da compra (à vista e no cartão); pagamento de fatura não conta de novo */
+/** Gasto que pesa no mês: no crédito, cada parcela no mês da fatura dela; à vista, pela data. Pagamento de fatura não conta de novo. */
+export const ehGastoDoMes = (t: Tx, month: string) =>
+  t.kind === 'out' && (t.method === 'credito' ? t.month === month : t.occurred_on.slice(0, 7) === month.slice(0, 7))
+
+/** Total gasto no mês e quanto disso foi no cartão */
 export function gastosDoMes(month: string, txs: Tx[]) {
-  const ym = month.slice(0, 7)
   let total = 0, cartao = 0
   for (const t of txs) {
-    if (t.kind !== 'out' || t.occurred_on.slice(0, 7) !== ym) continue
+    if (!ehGastoDoMes(t, month)) continue
     total += +t.amount
     if (t.method === 'credito') cartao += +t.amount
   }
