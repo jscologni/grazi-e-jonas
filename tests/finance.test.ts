@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {
   alertaDestinoErrado, alertaDuplicataFatura, alertaDuplicataTx,
-  alertaSaldoInsuficiente, billInstallment, billsFor, contaPadrao, contasDaPessoa, ehContaEmpresa,
+  alertaSaldoInsuficiente, billInstallment, billsFor, contaPadrao, contasDaPessoa, doQuem, ehContaEmpresa,
   entrouNoMes, faturasAbertas, gastosAVistaDoMes, gastosDoMes, proximaFatura,
 } from '../src/lib/finance.ts'
 import type { Account, Bill, Card, CardPayment, Tx } from '../src/lib/types.ts'
@@ -70,5 +70,29 @@ assert.deepEqual(gastosDoMes('2026-12-01', txs), { total: 110.26, cartao: 110.26
 // à vista conta pela data
 assert.deepEqual(gastosDoMes('2026-11-01', [{ ...txs[0], method: 'pix', card_id: null }]), { total: 110.26, cartao: 0 })
 assert.equal(entrouNoMes('2026-11-01', txs), 0)
+
+// de quem é: conta com dono manda; cartão dos dois vai por quem lançou; PJ fica só no PJ
+{
+  const JONAS = 'u-jonas'
+  const base = { ...txs[0], card_id: null, account_id: null, member_id: null }
+  const d = {
+    accounts: [...contas, { ...contas[1], id: 'jo', name: 'Sicredi', owner: JONAS }, { ...contas[1], id: 'casa', name: 'Caixa', owner: null }],
+    cards: [{ ...cartoes[0], id: 'k-dois', owner: null }, { ...cartoes[0], id: 'k-jo', owner: JONAS }],
+    bills: [], goals: [], cardPays: [], moves: [],
+    txs: [
+      { ...base, id: 'a', account_id: 'jo', member_id: GRAZI },          // conta do Jonas → Jonas
+      { ...base, id: 'b', card_id: 'k-dois', member_id: GRAZI },         // cartão dos dois → quem lançou (Grazi)
+      { ...base, id: 'c', card_id: 'k-jo', member_id: GRAZI },           // cartão do Jonas → Jonas
+      { ...base, id: 'd', account_id: 'casa' },                          // ninguém → dos dois
+      { ...base, id: 'e', account_id: 'pj', member_id: GRAZI },          // PJ → só PJ
+    ],
+  }
+  const ids = (q: string) => doQuem(q, d).txs.map(t => t.id).join('')
+  assert.equal(ids(JONAS), 'acd')
+  assert.equal(ids(GRAZI), 'bd')
+  assert.equal(ids('pj'), 'e')
+  assert.deepEqual(doQuem(GRAZI, d).accounts.map(a => a.id), ['pf', 'casa'])
+  assert.deepEqual(doQuem(GRAZI, d).cards.map(c => c.id), ['k-dois'])
+}
 
 console.log('ok: travas financeiras validadas')

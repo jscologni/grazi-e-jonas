@@ -271,17 +271,30 @@ export function alertaDestinoErrado(kind: Kind, desc: string): string | null {
 }
 
 /** Separa contas, lançamentos, faturas pagas e caixinhas da casa (pessoal) e da empresa (PJ) */
-export function porEscopo(escopo: 'tudo' | 'pessoal' | 'pj', d: { accounts: Account[]; cards: Card[]; txs: Tx[]; cardPays: CardPayment[]; moves: GoalMove[] }) {
-  if (escopo === 'tudo') return { accounts: d.accounts, txs: d.txs, pays: d.cardPays, moves: d.moves }
-  const pj = escopo === 'pj'
+/** De quem é cada coisa na parte do Dinheiro: 'pj' = só a empresa; senão a pessoa (user_id) vê o que é dela e o que é dos dois.
+ *  Um lançamento é do dono da conta ou do cartão usado; sem dono nela, de quem lançou (member_id); sem ninguém, dos dois. */
+export function doQuem(quem: string, d: { accounts: Account[]; cards: Card[]; bills: Bill[]; goals: Goal[]; txs: Tx[]; cardPays: CardPayment[]; moves: GoalMove[] }) {
   const contasPJ = new Set(d.accounts.filter(a => ehContaEmpresa(a.name)).map(a => a.id))
   const cartoesPJ = new Set(d.cards.filter(c => ehContaEmpresa(c.name)).map(c => c.id))
   const ehPJ = (t: Tx) => t.account_id ? contasPJ.has(t.account_id) : t.card_id ? cartoesPJ.has(t.card_id) : false
   const payEhPJ = (p: CardPayment) => p.account_id ? contasPJ.has(p.account_id) : cartoesPJ.has(p.card_id)
+  if (quem === 'pj') return {
+    accounts: d.accounts.filter(a => contasPJ.has(a.id)), cards: d.cards.filter(c => cartoesPJ.has(c.id)), bills: [], goals: [],
+    txs: d.txs.filter(ehPJ), pays: d.cardPays.filter(payEhPJ), moves: [],
+  }
+  const meu = (dono: string | null | undefined) => !dono || dono === quem
+  const dono = new Map<string, string | null>([...d.accounts, ...d.cards].map(x => [x.id, x.owner ?? null]))
+  const cards = d.cards.filter(c => !cartoesPJ.has(c.id) && meu(c.owner))
+  const verCartao = new Set(cards.map(c => c.id))
+  const goals = d.goals.filter(g => meu(g.owner))
+  const verPote = new Set(goals.map(g => g.id))
   return {
-    accounts: d.accounts.filter(a => ehContaEmpresa(a.name) === pj),
-    txs: d.txs.filter(t => ehPJ(t) === pj),
-    pays: d.cardPays.filter(p => pj ? payEhPJ(p) : !cartoesPJ.has(p.card_id)),
-    moves: pj ? [] : d.moves,
+    accounts: d.accounts.filter(a => !contasPJ.has(a.id) && meu(a.owner)),
+    cards,
+    bills: d.bills.filter(b => meu(b.owner)),
+    goals,
+    txs: d.txs.filter(t => !ehPJ(t) && meu((t.account_id && dono.get(t.account_id)) || (t.card_id && dono.get(t.card_id)) || t.member_id)),
+    pays: d.cardPays.filter(p => verCartao.has(p.card_id)),
+    moves: d.moves.filter(m => verPote.has(m.goal_id)),
   }
 }

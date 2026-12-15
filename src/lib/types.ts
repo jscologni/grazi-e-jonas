@@ -20,11 +20,11 @@ export interface Chore {
 }
 export interface ChoreLog { id: string; chore_id: string; done_by: string; done_at: string }
 export interface Category { id: string; name: string; emoji: string; kind: Kind; sort: number; archived: boolean }
-export interface Card { id: string; name: string; color: string; closing_day: number; due_day: number; limit_amount: number | null; archived: boolean }
+export interface Card { id: string; name: string; color: string; closing_day: number; due_day: number; limit_amount: number | null; archived: boolean; owner?: string | null }
 export interface Bill {
   id: string; name: string; emoji: string; amount: number; due_day: number; variable: boolean
   category_id: string | null; active: boolean
-  start_month?: string | null; installments?: number | null
+  start_month?: string | null; installments?: number | null; owner?: string | null
 }
 export interface Tx {
   id: string; kind: Kind; amount: number; description: string; category_id: string | null
@@ -32,7 +32,7 @@ export interface Tx {
   group_id: string | null; installment: number | null; installments: number | null
   bill_id: string | null; trip_id: string | null; account_id: string | null; import_id?: string | null; created_by: string | null; created_at: string
 }
-export interface Goal { id: string; name: string; emoji: string; target: number; deadline: string | null; color: string; archived: boolean; created_at: string }
+export interface Goal { id: string; name: string; emoji: string; target: number; deadline: string | null; color: string; archived: boolean; created_at: string; owner?: string | null }
 export interface GoalMove { id: string; goal_id: string; amount: number; member_id: string | null; month: string; note: string | null; created_at: string }
 export interface Account { id: string; name: string; kind?: 'conta' | 'alimentacao'; owner: string | null; initial_balance: number; initial_date: string; archived: boolean; created_at: string }
 export interface CardPayment { id: string; card_id: string; account_id: string | null; amount: number; month: string; paid_on: string; member_id: string | null; created_at: string }

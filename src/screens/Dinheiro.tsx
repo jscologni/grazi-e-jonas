@@ -5,7 +5,7 @@ import { CARD_COLORS, GOAL_COLORS, METHODS } from '../lib/catalog'
 import {
   alertaDuplicataFatura, alertaSaldoInsuficiente, billsFor, contaPadrao,
   ehContaEmpresa, ehGastoDoMes, entrouNoMes, gastosDoMes, goalProgress, invoice, invoiceMonth,
-  porEscopo, type BillState,
+  doQuem, type BillState,
 } from '../lib/finance'
 import { addMonths, dayMonth, dueDate, iso, monthName, monthOf, monthShort, money, norm, parseISO, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
@@ -13,10 +13,9 @@ import { supabase } from '../lib/supabase'
 import type { Bill, Card, CardPayment, Goal, Method, Tx } from '../lib/types'
 import { Adesivo, Cartaz, MesNav, Sheet, Teclado, useCents } from '../ui'
 import { Lancar } from './Lancar'
-import { EscolherConta, Saldos } from './Saldos'
+import { DeQuem, EscolherConta, Saldos } from './Saldos'
 
 type Aba = 'mes' | 'saldos'
-type Escopo = 'pessoal' | 'pj'
 
 const lerSubAba = (): Aba => {
   const p = location.hash.replace('#', '').split('/')[1]
@@ -27,7 +26,7 @@ const lerSubAba = (): Aba => {
 export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
   const s = useStore()
   const [aba, setAba] = useState<Aba>(lerSubAba)
-  const [escopo, setEscopo] = useState<Escopo>('pessoal')
+  const [escolhido, setQuem] = useState<string | null>(null)
 
   useEffect(() => {
     const h = () => { if (location.hash.startsWith('#dinheiro')) setAba(lerSubAba()) }
@@ -41,16 +40,16 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
   }
 
   const temPJ = useMemo(() => s.accounts.some(a => !a.archived && ehContaEmpresa(a.name)), [s.accounts])
-  const escopoAtivo = temPJ ? escopo : 'tudo'
-  const { txs, pays } = useMemo(
-    () => porEscopo(escopoAtivo, s), [escopoAtivo, s.accounts, s.cards, s.txs, s.cardPays, s.moves]) // eslint-disable-line react-hooks/exhaustive-deps
+  const quem = escolhido ?? s.me?.user_id ?? s.members[0]?.user_id ?? ''
+  const pj = quem === 'pj'
+  const { txs, pays, cards, bills, goals } = useMemo(
+    () => doQuem(quem, { ...s, cards: s.cards.filter(k => !k.archived), goals: s.goals.filter(g => !g.archived) }),
+    [quem, s.accounts, s.cards, s.bills, s.goals, s.txs, s.cardPays, s.moves]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const gastos = gastosDoMes(month, txs)
-  const casa = escopoAtivo !== 'pj'
-  const falta = casa
-    ? s.cards.filter(k => !k.archived).reduce((a, k) => a + invoice(k, month, s.txs, s.cardPays).falta, 0)
-      + billsFor(month, s.bills, s.txs).filter(e => !e.paid).reduce((a, e) => a + +e.bill.amount, 0)
-    : 0
+  const temPagar = cards.length + bills.length > 0
+  const falta = cards.reduce((a, k) => a + invoice(k, month, s.txs, s.cardPays).falta, 0)
+    + billsFor(month, bills, s.txs).filter(e => !e.paid).reduce((a, e) => a + +e.bill.amount, 0)
 
   return (
     <div className="page">
@@ -59,26 +58,30 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
         {aba === 'mes' && <MesNav month={month} onChange={setMonth} />}
       </div>
 
+      {(s.members.length > 1 || temPJ) && (
+        <div className="segmento" style={{ marginBottom: 10 }} aria-label="De quem ver">
+          {s.members.map(m => (
+            <button key={m.user_id} type="button" aria-pressed={quem === m.user_id} onClick={() => setQuem(m.user_id)}>
+              <Adesivo fruit={m.fruit} size={20} /> {m.name}
+            </button>
+          ))}
+          {temPJ && <button type="button" aria-pressed={pj} onClick={() => setQuem('pj')}>PJ</button>}
+        </div>
+      )}
+
       <div className="abas" role="tablist" style={{ margin: '0 0 12px' }}>
         <button role="tab" aria-selected={aba === 'mes'} onClick={() => trocarAba('mes')}>Este mês</button>
-        <button role="tab" aria-selected={aba === 'saldos'} onClick={() => trocarAba('saldos')}>Saldos e caixinhas</button>
+        <button role="tab" aria-selected={aba === 'saldos'} onClick={() => trocarAba('saldos')}>{pj ? 'Saldos' : 'Saldos e caixinhas'}</button>
       </div>
 
-      {aba === 'saldos' ? (<><Saldos /><Caixinhas month={month} /></>) : (
+      {aba === 'saldos' ? (<><Saldos quem={quem} />{!pj && <Caixinhas month={month} goals={goals} quem={quem} />}</>) : (
         <>
-          {temPJ && (
-            <div className="segmento" style={{ marginBottom: 10 }} aria-label="Ver as contas da casa ou da empresa">
-              <button type="button" aria-pressed={escopo === 'pessoal'} onClick={() => setEscopo('pessoal')}>Casa</button>
-              <button type="button" aria-pressed={escopo === 'pj'} onClick={() => setEscopo('pj')}>PJ</button>
-            </div>
-          )}
-
           <div className="card-financeiro card-dinheiro-resumo">
             <div className="card-financeiro-topo">
               <div className="card-financeiro-rotulo"><span>Gastos de {monthName(month)}</span></div>
               <div className="card-financeiro-valor cabe"><Cartaz value={gastos.total} size="xg" /></div>
             </div>
-            <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: `repeat(${casa ? 3 : 2}, 1fr)` }}>
+            <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: `repeat(${temPagar ? 3 : 2}, 1fr)` }}>
               <div className="card-dinheiro-item">
                 <span className="card-dinheiro-rotulo">Entrou</span>
                 <b className="card-dinheiro-val entra" style={{ fontSize: 'clamp(12px, 3.7vw, 15px)', whiteSpace: 'nowrap' }}>{money(entrouNoMes(month, txs))}</b>
@@ -87,7 +90,7 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
                 <span className="card-dinheiro-rotulo">No cartão</span>
                 <b className="card-dinheiro-val" style={{ fontSize: 'clamp(12px, 3.7vw, 15px)', whiteSpace: 'nowrap' }}>{money(gastos.cartao)}</b>
               </div>
-              {casa && (
+              {temPagar && (
                 <div className="card-dinheiro-item">
                   <span className="card-dinheiro-rotulo">Falta pagar</span>
                   <b className={`card-dinheiro-val ${falta > 0 ? 'sai' : 'entra'}`} style={{ fontSize: 'clamp(12px, 3.7vw, 15px)', whiteSpace: 'nowrap' }}>{money(falta)}</b>
@@ -96,8 +99,8 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
             </div>
           </div>
 
-          {casa && <ParaPagar month={month} setMonth={setMonth} />}
-          <Lancamentos key={escopoAtivo} month={month} txs={txs} pays={pays} />
+          {(!pj || temPagar) && <ParaPagar month={month} setMonth={setMonth} cards={cards} bills={bills} quem={pj ? null : quem} />}
+          <Lancamentos key={quem} month={month} txs={txs} pays={pays} />
         </>
       )}
     </div>
@@ -298,7 +301,7 @@ export function LinhaTx({ t, onClick }: { t: Tx; onClick: () => void }) {
 
 /* ------------------------------------------------------------------ contas fixas */
 /* ------------------------------------------------------------------ para pagar: contas do mês e faturas numa lista só */
-function ParaPagar({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
+function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; setMonth: (m: string) => void; cards: Card[]; bills: Bill[]; quem: string | null }) {
   const s = useStore()
   const [pagarConta, setPagarConta] = useState<BillState | null>(null)
   const [editarConta, setEditarConta] = useState<Bill | 'nova' | null>(null)
@@ -311,7 +314,7 @@ function ParaPagar({ month, setMonth }: { month: string; setMonth: (m: string) =
   const hoje = today()
 
   const itens = [
-    ...s.cards.filter(k => !k.archived).map(k => {
+    ...cards.map(k => {
       const f = invoice(k, month, s.txs, s.cardPays)
       const due = dueDate(month, k.due_day)
       return {
@@ -320,7 +323,7 @@ function ParaPagar({ month, setMonth }: { month: string; setMonth: (m: string) =
         abrir: () => setFatura(k), pagar: () => setPagarFatura(k),
       }
     }),
-    ...billsFor(month, s.bills, s.txs).map(e => ({
+    ...billsFor(month, bills, s.txs).map(e => ({
       id: `b-${e.bill.id}`, emoji: e.bill.emoji, nome: e.installment && e.bill.installments ? `${e.bill.name} ${e.installment}/${e.bill.installments}` : e.bill.name,
       due: e.due, pago: !!e.paid, valor: e.paid ? +e.paid.amount : +e.bill.amount,
       info: e.paid ? `paga ${dayMonth(e.paid.occurred_on)} ✓` : null,
@@ -419,7 +422,7 @@ function ParaPagar({ month, setMonth }: { month: string; setMonth: (m: string) =
       </Sheet>
       <PagarFatura cartao={pagarFatura} month={month} onClose={() => setPagarFatura(null)} onSucesso={() => { setPagarFatura(null); setFatura(null) }} />
       <ValorAnterior cartao={anterior} month={month} onClose={() => setAnterior(null)} onSucesso={() => { setAnterior(null); setFatura(null) }} />
-      <EditarCartao cartao={editarCartao} onClose={() => setEditarCartao(null)} />
+      <EditarCartao cartao={editarCartao} dono={quem} onClose={() => setEditarCartao(null)} />
       <PagarConta estado={pagarConta} month={month} onClose={() => setPagarConta(null)} onEditar={b => { setPagarConta(null); setEditarConta(b) }} />
       <EditarConta conta={editarConta} month={month} onCriouMes={setMonth} onClose={() => setEditarConta(null)} />
       <Lancar open={!!aberto} tx={aberto} onClose={() => setAberto(null)} />
@@ -569,18 +572,18 @@ function EditarConta({ conta, month, onCriouMes, onClose }: { conta: Bill | 'nov
   const [parcelada, setParcelada] = useState(false)
   const [parcelas, setParcelas] = useState(10)
   const [primeiroVenc, setPrimeiroVenc] = useState(today())
-  const [f, setF] = useState({ name: '', emoji: '🧾', due_day: 10, variable: false, category_id: null as string | null })
+  const [f, setF] = useState({ name: '', emoji: '🧾', due_day: 10, variable: false, category_id: null as string | null, owner: null as string | null })
   const k = conta === 'nova' ? 'nova' : conta?.id ?? null
   if (k && chave !== k) {
     setChave(k); setSalvando(false)
     if (conta === 'nova' || !conta) {
       setParcelada(false); setParcelas(10); setPrimeiroVenc(today())
-      setF({ name: '', emoji: '🧾', due_day: 10, variable: false, category_id: null }); c.set(0)
+      setF({ name: '', emoji: '🧾', due_day: 10, variable: false, category_id: null, owner: null }); c.set(0)
     } else {
       const p = !!(conta.start_month && conta.installments)
       setParcelada(p); setParcelas(conta.installments ?? 10)
       setPrimeiroVenc(conta.start_month ? iso(dueDate(conta.start_month, conta.due_day)) : today())
-      setF({ name: conta.name, emoji: conta.emoji, due_day: conta.due_day, variable: conta.variable, category_id: conta.category_id })
+      setF({ name: conta.name, emoji: conta.emoji, due_day: conta.due_day, variable: conta.variable, category_id: conta.category_id, owner: conta.owner ?? null })
       c.set(p ? +conta.amount * (conta.installments ?? 1) : +conta.amount)
     }
   }
@@ -604,6 +607,7 @@ function EditarConta({ conta, month, onCriouMes, onClose }: { conta: Bill | 'nov
         due_day: parcelada ? diaVenc : Math.min(31, Math.max(1, f.due_day || 1)),
         variable: parcelada ? false : f.variable,
         category_id: f.category_id,
+        owner: f.owner,
         start_month: (parcelada ? mesInicio : null) as string | null,
         installments: (parcelada ? nParcelas : null) as number | null,
       }
@@ -666,6 +670,7 @@ function EditarConta({ conta, month, onCriouMes, onClose }: { conta: Bill | 'nov
             <span style={{ margin: 0 }}>Valor muda</span></label>
         </div>
       )}
+      <DeQuem value={f.owner} onChange={owner => !salvando && setF({ ...f, owner })} />
       <div className="campo"><span>Categoria</span>
         <div className="chips">{s.categories.filter(x => x.kind === 'out' && !x.archived).map(x => <button key={x.id} className="chip" aria-pressed={f.category_id === x.id} onClick={() => !salvando && setF({ ...f, category_id: x.id })}>{x.emoji} {x.name}</button>)}</div>
       </div>
@@ -849,17 +854,17 @@ function ValorAnterior({ cartao, month, onClose, onSucesso }: { cartao: Card | n
   )
 }
 
-function EditarCartao({ cartao, onClose }: { cartao: Card | 'novo' | null; onClose: () => void }) {
+function EditarCartao({ cartao, dono, onClose }: { cartao: Card | 'novo' | null; dono: string | null; onClose: () => void }) {
   const s = useStore()
   const [salvando, setSalvando] = useState(false)
   const [chave, setChave] = useState<string | null>(null)
-  const [f, setF] = useState({ name: '', color: 'berinjela', closing_day: 3, due_day: 10, limit: '' })
+  const [f, setF] = useState({ name: '', color: 'berinjela', closing_day: 3, due_day: 10, limit: '', owner: null as string | null })
   const k = cartao === 'novo' ? 'novo' : cartao?.id ?? null
   if (k && chave !== k) {
     setChave(k)
     setF(cartao && cartao !== 'novo'
-      ? { name: cartao.name, color: cartao.color, closing_day: cartao.closing_day, due_day: cartao.due_day, limit: cartao.limit_amount ? String(cartao.limit_amount) : '' }
-      : { name: '', color: 'berinjela', closing_day: 3, due_day: 10, limit: '' })
+      ? { name: cartao.name, color: cartao.color, closing_day: cartao.closing_day, due_day: cartao.due_day, limit: cartao.limit_amount ? String(cartao.limit_amount) : '', owner: cartao.owner ?? null }
+      : { name: '', color: 'berinjela', closing_day: 3, due_day: 10, limit: '', owner: dono })
     setSalvando(false)
   }
   if (!k && chave) setChave(null)
@@ -868,7 +873,7 @@ function EditarCartao({ cartao, onClose }: { cartao: Card | 'novo' | null; onClo
     if (!f.name.trim()) return s.toast('Dê um nome para o cartão', 'erro')
     setSalvando(true)
     try {
-      const row = { name: f.name.trim(), color: f.color, closing_day: f.closing_day, due_day: f.due_day, limit_amount: f.limit ? Number(f.limit.replace(/\./g, '').replace(',', '.')) : null }
+      const row = { name: f.name.trim(), color: f.color, owner: f.owner, closing_day: f.closing_day, due_day: f.due_day, limit_amount: f.limit ? Number(f.limit.replace(/\./g, '').replace(',', '.')) : null }
       const { error } = cartao === 'novo' ? await supabase.from('cards').insert(row) : await supabase.from('cards').update(row).eq('id', (cartao as Card).id)
       if (error) { setSalvando(false); return s.toast(say(error), 'erro') }
       await s.reload(); onClose()
@@ -890,6 +895,7 @@ function EditarCartao({ cartao, onClose }: { cartao: Card | 'novo' | null; onClo
   return (
     <Sheet open={!!cartao} onClose={salvando ? () => {} : onClose} title={cartao === 'novo' ? 'Novo cartão' : 'Editar cartão'}>
       <label className="campo"><span>Nome</span><input className="entrada" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Nubank, Inter, Caixa…" disabled={salvando} /></label>
+      <DeQuem value={f.owner} onChange={owner => !salvando && setF({ ...f, owner })} />
       <div className="campo"><span>Cor</span>
         <div className="chips">{CARD_COLORS.map(c => <button key={c} aria-label={c} aria-pressed={f.color === c} onClick={() => !salvando && setF({ ...f, color: c })}
           className={`cor-${c}`} style={{ width: 40, height: 40, borderRadius: 0, outline: f.color === c ? '3px solid var(--tinta)' : 'none', outlineOffset: 2 }} />)}</div>
@@ -926,11 +932,10 @@ function Pote({ pct, color }: { pct: number; color: string }) {
   )
 }
 
-function Caixinhas({ month }: { month: string }) {
+function Caixinhas({ month, goals, quem }: { month: string; goals: Goal[]; quem: string }) {
   const s = useStore()
   const [mexer, setMexer] = useState<Goal | null>(null)
   const [nova, setNova] = useState(false)
-  const goals = s.goals.filter(g => !g.archived)
   return (
     <>
       <div className="secao"><h2 className="subtitulo">Caixinhas</h2>
@@ -955,7 +960,7 @@ function Caixinhas({ month }: { month: string }) {
         })}
       </div>
       <MexerCaixinha goal={mexer} month={month} onClose={() => setMexer(null)} />
-      <NovaCaixinha open={nova} onClose={() => setNova(false)} />
+      <NovaCaixinha open={nova} dono={quem} onClose={() => setNova(false)} />
     </>
   )
 }
@@ -981,6 +986,12 @@ function MexerCaixinha({ goal, month, onClose }: { goal: Goal | null; month: str
       setSalvando(false)
       s.toast('Erro ao movimentar caixinha', 'erro')
     }
+  }
+  const trocarDono = async (owner: string | null) => {
+    if (!goal || salvando) return
+    const { error } = await supabase.from('goals').update({ owner }).eq('id', goal.id)
+    if (error) return s.toast(say(error), 'erro')
+    await s.reload(); onClose()
   }
   const encerrar = async () => {
     if (!goal || salvando) return
@@ -1014,22 +1025,26 @@ function MexerCaixinha({ goal, month, onClose }: { goal: Goal | null; month: str
           ))}
         </div>
       )}
+      <DeQuem value={goal?.owner ?? null} onChange={trocarDono} />
       <button className="btn fantasma cheio" style={{ marginTop: 14 }} onClick={encerrar} disabled={salvando}>Encerrar caixinha</button>
     </Sheet>
   )
 }
 
-function NovaCaixinha({ open, onClose }: { open: boolean; onClose: () => void }) {
+function NovaCaixinha({ open, dono, onClose }: { open: boolean; dono: string; onClose: () => void }) {
   const s = useStore()
   const c = useCents(0)
   const [salvando, setSalvando] = useState(false)
   const [f, setF] = useState({ name: '', emoji: '✈️', deadline: '', color: 'abobora' })
+  const [owner, setOwner] = useState<string | null>(dono)
+  const [aberta, setAberta] = useState(false)
+  if (open !== aberta) { setAberta(open); if (open) setOwner(dono) }
   const salvar = async () => {
     if (salvando) return
     if (!f.name.trim() || c.value <= 0) return s.toast('Dê um nome e um valor de meta', 'erro')
     setSalvando(true)
     try {
-      const { error } = await supabase.from('goals').insert({ name: f.name.trim(), emoji: f.emoji, target: c.value, deadline: f.deadline || null, color: f.color })
+      const { error } = await supabase.from('goals').insert({ name: f.name.trim(), emoji: f.emoji, target: c.value, deadline: f.deadline || null, color: f.color, owner })
       if (error) { setSalvando(false); return s.toast(say(error), 'erro') }
       setF({ name: '', emoji: '✈️', deadline: '', color: 'abobora' }); c.set(0)
       await s.reload(); onClose()
@@ -1041,6 +1056,7 @@ function NovaCaixinha({ open, onClose }: { open: boolean; onClose: () => void })
   return (
     <Sheet open={open} onClose={salvando ? () => {} : onClose} title="Nova caixinha">
       <label className="campo"><span>Para quê</span><input className="entrada" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Viagem, reserva, carro…" disabled={salvando} /></label>
+      <DeQuem value={owner} onChange={o => !salvando && setOwner(o)} />
       <div className="chips" style={{ marginTop: 10 }}>{['✈️', '🛟', '🚗', '🏠', '💍', '👶', '🎓', '🎄', '🫙'].map(e => <button key={e} className="chip" aria-pressed={f.emoji === e} onClick={() => !salvando && setF({ ...f, emoji: e })} style={{ fontSize: 20 }}>{e}</button>)}</div>
       <div className="campo"><span>Meta</span></div>
       <div className="visor entra" style={{ minHeight: 70, paddingTop: 0 }}><Cartaz value={c.value} size="g" /></div>

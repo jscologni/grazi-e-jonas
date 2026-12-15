@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeftRight, FileSpreadsheet, Landmark, UtensilsCrossed, X } from 'lucide-react'
-import { accountBalance, alertaSaldoInsuficiente, contaPadrao, ehContaEmpresa, faturasAPagar, saldoVale } from '../lib/finance'
+import { accountBalance, alertaSaldoInsuficiente, contaPadrao, doQuem, ehContaEmpresa, faturasAPagar, saldoVale } from '../lib/finance'
 import { dayMonth, money, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
@@ -31,25 +31,39 @@ export function EscolherConta({ value, onChange, titulo = 'De qual conta', nenhu
   )
 }
 
-export function Saldos() {
+/** De quem é (conta, cartão, conta fixa, caixinha): Jonas, Grazi ou dos dois */
+export function DeQuem({ value, onChange }: { value: string | null; onChange: (owner: string | null) => void }) {
+  const s = useStore()
+  return (
+    <div className="campo"><span>De quem é</span>
+      <div className="chips">
+        {s.members.map(m => <button key={m.user_id} type="button" className="chip" aria-pressed={value === m.user_id} onClick={() => onChange(m.user_id)}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>)}
+        <button type="button" className="chip" aria-pressed={value === null} onClick={() => onChange(null)}>🏠 Dos dois</button>
+      </div>
+    </div>
+  )
+}
+
+/** Saldos de quem está escolhido no Dinheiro: as contas dele e as dos dois ('pj' = só as da empresa) */
+export function Saldos({ quem }: { quem: string }) {
   const s = useStore()
   const [editar, setEditar] = useState<Account | 'nova' | null>(null)
   const [extrato, setExtrato] = useState<{ conta: string | null } | null>(null)
   const [transferir, setTransferir] = useState(false)
-  const contas = s.accounts.filter(a => !a.archived)
+  const { accounts: contas, cards } = doQuem(quem, { ...s, accounts: s.accounts.filter(a => !a.archived), cards: s.cards.filter(k => !k.archived) })
   const saldos = contas.map(a => ({ a, v: accountBalance(a, s.txs, s.cardPays, s.transfers) }))
   const saldosCasa = saldos.filter(x => !ehContaEmpresa(x.a.name))
   const saldosPJ = saldos.filter(x => ehContaEmpresa(x.a.name))
-  const totalCasa = saldosCasa.reduce((t, x) => t + x.v, 0)
-  const faturas = faturasAPagar(s.cards, s.txs, s.cardPays, today())
-  const livre = totalCasa - (saldoVale(s.accounts, s.txs, s.cardPays, s.transfers) ?? 0) - faturas // cartão alimentação não paga fatura
+  const totalCasa = (saldosCasa.length ? saldosCasa : saldosPJ).reduce((t, x) => t + x.v, 0)
+  const faturas = faturasAPagar(cards, s.txs, s.cardPays, today())
+  const livre = totalCasa - (saldoVale(contas, s.txs, s.cardPays, s.transfers) ?? 0) - faturas // cartão alimentação não paga fatura
   const donos = [...s.members.map(m => m.user_id), null]
 
   return (
     <>
       {contas.length > 0 && (
         <div className="grade2" style={{ marginTop: 18 }}>
-          <div className="bloco papel"><div className="pequeno" style={{ fontWeight: 700 }}>{saldosPJ.length ? 'Nas contas da casa' : 'Nas contas'}</div><div className="cabe"><Cartaz value={totalCasa} size="m" /></div></div>
+          <div className="bloco papel"><div className="pequeno" style={{ fontWeight: 700 }}>Nas contas</div><div className="cabe"><Cartaz value={totalCasa} size="m" /></div></div>
           <div className={`bloco ${livre < 0 ? 'tomate' : 'folha'}`}>
             <div className="pequeno" style={{ fontWeight: 700 }}>Livre depois das faturas</div>
             <div className="cabe"><Cartaz value={livre} size="m" /></div>
@@ -58,7 +72,7 @@ export function Saldos() {
         </div>
       )}
 
-      <div className="secao"><h2 className="subtitulo">{saldosPJ.length ? 'Contas da casa' : 'Contas'}</h2>
+      <div className="secao"><h2 className="subtitulo">Contas</h2>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn pequeno fantasma" onClick={() => setExtrato({ conta: null })}><FileSpreadsheet size={16} /> Extrato</button>
           <button className="btn pequeno banana" onClick={() => setEditar('nova')}>+ Conta</button>
@@ -256,12 +270,7 @@ function EditarContaBanco({ conta, onClose, onExtrato }: { conta: Account | 'nov
       </div>
       <label className="campo"><span>Nome</span>
         <input className="entrada" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={f.kind === 'alimentacao' ? 'Cartão alimentação' : 'Nubank, Caixa, Sicoob, carteira…'} disabled={salvando} /></label>
-      <div className="campo"><span>De quem é</span>
-        <div className="chips">
-          {s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={f.owner === m.user_id} onClick={() => !salvando && setF({ ...f, owner: m.user_id })}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>)}
-          <button className="chip" aria-pressed={f.owner === null} onClick={() => !salvando && setF({ ...f, owner: null })}>🏠 Dos dois</button>
-        </div>
-      </div>
+      <DeQuem value={f.owner} onChange={owner => !salvando && setF({ ...f, owner })} />
       <div className="campo"><span>Saldo nesse dia</span></div>
       <div className="segmento">
         <button aria-pressed={!f.negativo} onClick={() => !salvando && setF({ ...f, negativo: false })}>Positivo</button>
