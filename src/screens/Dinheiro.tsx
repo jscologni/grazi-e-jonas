@@ -198,7 +198,7 @@ function useSubiu(valores: Record<string, number>, escopo: string) {
 /* ------------------------------------------------------------------ lançamentos */
 function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
   const s = useStore()
-  const [filtro, setFiltro] = useState<'todos' | 'in' | 'out' | string>('todos')
+  const [filtro, setFiltro] = useState<'todos' | 'in' | 'out' | 'avista' | 'cartao' | string>('todos')
   const [busca, setBusca] = useState('')
   const [catFiltro, setCatFiltro] = useState<{ mes: string; id: string | null }>({ mes: month, id: null })
   const categoriaFiltro = catFiltro.mes === month ? catFiltro.id : null
@@ -224,6 +224,8 @@ function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
       }
       if (filtro === 'in') return t.kind === 'in'
       if (filtro === 'out') return t.kind === 'out'
+      if (filtro === 'avista') return t.kind === 'out' && t.method !== 'credito'
+      if (filtro === 'cartao') return t.kind === 'out' && t.method === 'credito'
       if (filtro !== 'todos') return t.member_id === filtro
       return true
     })
@@ -320,7 +322,7 @@ function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
       <div className="secao" ref={lancamentosRef}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
           <h2 className="subtitulo">Lançamentos</h2>
-          {(categoriaFiltro || q) && (
+          {(categoriaFiltro || q || filtro !== 'todos') && (
             <span className="pequeno leve num">
               ({lista.length} {lista.length === 1 ? 'item' : 'itens'} • {money(lista.reduce((a, t) => a + +t.amount, 0))})
             </span>
@@ -355,6 +357,8 @@ function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
         <button className="chip" aria-pressed={filtro === 'todos'} onClick={() => setFiltro('todos')}>Todos</button>
         <button className="chip folha" aria-pressed={filtro === 'in'} onClick={() => setFiltro('in')}>Entradas</button>
         <button className="chip tomate" aria-pressed={filtro === 'out'} onClick={() => setFiltro('out')}>Saídas</button>
+        <button className="chip" aria-pressed={filtro === 'avista'} onClick={() => setFiltro('avista')}>À vista</button>
+        <button className="chip" aria-pressed={filtro === 'cartao'} onClick={() => setFiltro('cartao')}>No cartão</button>
         {s.members.map(m => (
           <button key={m.user_id} className="chip" aria-pressed={filtro === m.user_id} onClick={() => setFiltro(m.user_id)}>
             <Adesivo fruit={m.fruit} size={20} /> {m.name}
@@ -364,8 +368,8 @@ function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
 
       {porDia.length === 0 && (
         <div className="vazio">
-          <span className="emoji">{categoriaFiltro || q ? '🔍' : '🪙'}</span>
-          {categoriaFiltro || q ? (
+          <span className="emoji">{categoriaFiltro || q || filtro !== 'todos' ? '🔍' : '🪙'}</span>
+          {categoriaFiltro || q || filtro !== 'todos' ? (
             <>
               Nenhum lançamento encontrado{categoriaFiltro ? <> em <b>{cat(categoriaFiltro)?.name ?? 'Sem categoria'}</b></> : ''} com esses filtros.
               <br />
@@ -730,6 +734,11 @@ function Cartoes({ month }: { month: string }) {
   const cards = s.cards.filter(k => !k.archived)
   const ctrl = controleCartaoMes(month, cards, s.txs, s.cardPays)
   const carimbos = useSubiu(Object.fromEntries(cards.map(k => [k.id, invoice(k, month, s.txs, s.cardPays).pago])), month)
+  const pagosMes = useMemo(
+    () => s.cardPays.filter(p => p.paid_on.slice(0, 7) === month.slice(0, 7)).sort((a, b) => b.paid_on.localeCompare(a.paid_on)),
+    [s.cardPays, month],
+  )
+  const totalPagoMes = pagosMes.reduce((a, p) => a + +p.amount, 0)
   const desfazer = async (id: string) => {
     const { error } = await supabase.from('card_payments').delete().eq('id', id)
     if (error) return s.toast(say(error), 'erro')
@@ -761,6 +770,7 @@ function Cartoes({ month }: { month: string }) {
           const atual = invoiceMonth(today(), k)
           const meses = [...new Set(s.txs.filter(t => t.card_id === k.id && t.month >= atual).map(t => t.month))]
           const usado = meses.reduce((a, m) => a + invoice(k, m, s.txs, s.cardPays).falta, 0)
+          const parcial = f.pago > 0 && f.falta > 0
           return (
             <motion.button key={k.id} className={`cartao cor-${k.color}`} onClick={() => setFatura(k)} whileTap={{ scale: 0.98 }} style={{ textAlign: 'left' }}>
               {carimbos.includes(k.id) && <span className="carimbo" aria-hidden>PAGO</span>}
@@ -769,11 +779,17 @@ function Cartoes({ month }: { month: string }) {
                 <span className="pequeno" style={{ opacity: 0.85 }}>fecha {k.closing_day} · vence {k.due_day}</span>
               </div>
               <div style={{ position: 'relative', zIndex: 1 }}>
-                <div className="pequeno" style={{ opacity: 0.85 }}>
-                  fatura de {monthShort(month)} · {n} {n === 1 ? 'compra' : 'compras'}
-                  {f.total > 0 && (f.falta === 0 ? ' · paga ✓' : f.pago > 0 ? ` · faltam ${money(f.falta)}` : '')}
+                <div className="pequeno" style={{ opacity: 0.88 }}>
+                  {parcial
+                    ? `falta pagar em ${monthShort(month)} · ${n} ${n === 1 ? 'compra' : 'compras'}`
+                    : `fatura de ${monthShort(month)} · ${n} ${n === 1 ? 'compra' : 'compras'}${f.total > 0 && f.falta === 0 ? ' · paga ✓' : ''}`}
                 </div>
-                <div className="cabe"><Cartaz value={f.total} size="g" /></div>
+                <div className="cabe"><Cartaz value={parcial ? f.falta : f.total} size="g" /></div>
+                {parcial && (
+                  <div className="pequeno" style={{ opacity: 0.9, marginTop: 2 }}>
+                    fatura {money(f.total)} · já pago {money(f.pago)}
+                  </div>
+                )}
                 {k.limit_amount ? (
                   <div style={{ marginTop: 8 }}>
                     <div className="barrinha"><i style={{ width: `${Math.min(100, (usado / +k.limit_amount) * 100)}%` }} /></div>
@@ -785,6 +801,31 @@ function Cartoes({ month }: { month: string }) {
           )
         })}
       </div>
+
+      {pagosMes.length > 0 && (
+        <>
+          <div className="secao">
+            <h2 className="subtitulo">Pagamentos em {monthShort(month)}</h2>
+            <span className="pequeno num" style={{ fontWeight: 750, color: 'var(--folha)' }}>{money(totalPagoMes)}</span>
+          </div>
+          <div className="folha-lista">
+            {pagosMes.map(p => {
+              const cardNome = s.cards.find(k => k.id === p.card_id)?.name ?? 'Cartão'
+              const contaNome = p.account_id ? s.accounts.find(a => a.id === p.account_id)?.name : null
+              return (
+                <div className="linha" key={p.id} style={{ minHeight: 54 }}>
+                  <span aria-hidden style={{ fontSize: 20 }}>✅</span>
+                  <div className="meio">
+                    <div className="nome">{cardNome} · fatura de {monthShort(p.month)}</div>
+                    <div className="info">{dayMonth(p.paid_on)} · {s.memberName(p.member_id)}{contaNome ? ` · ${contaNome}` : ''}</div>
+                  </div>
+                  <span className="valor entra">{money(+p.amount)}</span>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
 
       <Sheet open={!!fatura} onClose={() => setFatura(null)} title={fatura ? `${fatura.name} · ${monthShort(month)}` : ''}>
         {fatura && (() => {
