@@ -102,7 +102,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   justify-content: flex-start;
   overflow: hidden;
   box-sizing: border-box;
-  padding: calc(env(safe-area-inset-top) + clamp(8px, 1.8vh, 16px)) 16px clamp(6px, 1.2vh, 10px);
+  /* embaixo fica o espaço do botão Lançar, para ele não cobrir os cartões */
+  padding: calc(env(safe-area-inset-top) + clamp(8px, 1.8vh, 16px)) 16px 64px;
 }
 .page-inicio .topo {
   margin-bottom: clamp(6px, 1.4vh, 14px);
@@ -115,6 +116,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   flex-direction: column;
   min-height: 0;
   flex-shrink: 1;
+  overflow: hidden;
 }
 .page-inicio .card-financeiro-topo {
   padding: clamp(14px, 1.8vh, 18px) 18px;
@@ -126,7 +128,6 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   max-height: clamp(130px, 31vh, 260px);
 }
 .card-financeiro-contas.rola { mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); }
-.page-inicio .btn-extrato-inicio.aperta { width: auto; align-self: stretch; }
 .page-inicio .card-financeiro-linha {
   padding: clamp(8px, 1.2vh, 11px) 16px;
   min-height: clamp(42px, 5.2vh, 52px);
@@ -152,17 +153,15 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   padding: 2px 7px; margin-right: 7px; vertical-align: 1px;
 }
 .vence-card {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--papel); border: 1px solid var(--linha); border-left: 5px solid var(--tomate);
-  padding: 10px 14px; box-shadow: var(--sombra); margin-bottom: clamp(6px, 1.2vh, 12px); flex-shrink: 0;
+  padding: 8px 14px 4px; box-shadow: var(--sombra); margin-bottom: clamp(6px, 1.2vh, 12px); flex-shrink: 0;
 }
-.page-inicio .btn-extrato-inicio {
-  margin-top: 0;
-  margin-bottom: 0;
-  padding: clamp(6px, 1vh, 10px) 14px;
-  font-size: clamp(12px, 1.5vh, 14px);
-  flex-shrink: 0;
-}
+.vence-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14.5px; }
+.vence-topo .link { min-height: 32px; font-weight: 700; color: var(--tinta-suave); }
+.vence-linha { display: flex; align-items: center; gap: 12px; padding: clamp(4px, 0.8vh, 8px) 0; border-top: 1px solid var(--linha); }
+.vence-nome { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* tela baixa: só a conta mais urgente (o "ver todas" mostra o resto) */
+@media (max-height: 720px) { .vence-linha + .vence-linha, .page-inicio .card-dinheiro-linhas { display: none; } }
 .page-inicio .card-acao {
   min-height: clamp(100px, 14vh, 138px);
   padding: clamp(12px, 1.6vh, 16px) 16px;
@@ -709,7 +708,7 @@ textarea.entrada { padding: 12px 16px; min-height: 90px; resize: vertical; }
 }
 
 /* entrada em cascata do Início: cada bloco sobe um pouco depois do anterior */
-.cascata .card-financeiro, .cascata .card-financeiro-linha, .cascata .card-acao, .cascata .btn-extrato-inicio {
+.cascata .card-financeiro, .cascata .card-financeiro-linha, .cascata .card-acao, .cascata .pj-faixa, .cascata .vence-card {
   animation: sobe 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   animation-delay: calc(var(--i, 0) * 65ms + 40ms);
 }

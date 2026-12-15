@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { PieChart, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { CARD_COLORS, GOAL_COLORS, METHODS } from '../lib/catalog'
 import {
   alertaDuplicataFatura, alertaSaldoInsuficiente, billsFor, contaPadrao,
-  controleCartaoMes, ehContaEmpresa, entrouNoMes, faturasAPagar, goalProgress, invoice, invoiceMonth,
-  saiuDoBolsoNoMes, saldoContas, summary, type BillState,
+  ehContaEmpresa, entrouNoMes, faturasAPagar, gastosDoMes, goalProgress, invoice, invoiceMonth,
+  porEscopo, saldoContas, summary, type BillState,
 } from '../lib/finance'
 import { addMonths, dayMonth, dueDate, iso, monthName, monthOf, monthShort, money, norm, parseISO, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
@@ -15,16 +15,17 @@ import { Adesivo, Cartaz, MesNav, Sheet, Teclado, useCents } from '../ui'
 import { Lancar } from './Lancar'
 import { EscolherConta, Saldos } from './Saldos'
 
-type Aba = 'mes' | 'apagar' | 'contas'
+type Aba = 'mes' | 'apagar' | 'saldos'
 type Escopo = 'tudo' | 'pessoal' | 'pj'
 
 const ABAS_DINHEIRO: [Aba, string][] = [
-  ['mes', 'Extrato'], ['apagar', 'A pagar'], ['contas', 'Contas'],
+  ['mes', 'Extrato'], ['apagar', 'A pagar'], ['saldos', 'Saldos'],
 ]
+const subHash = () => location.hash.replace('#', '').split('/')[1]
 const lerSubAba = (): Aba => {
-  const p = location.hash.replace('#', '').split('/')[1]
+  const p = subHash()
   if (p === 'apagar' || p === 'cartoes') return 'apagar'
-  if (p === 'contas' || p === 'saldos' || p === 'caixinhas') return 'contas'
+  if (p === 'contas' || p === 'saldos' || p === 'caixinhas') return 'saldos'
   return 'mes'
 }
 
@@ -47,28 +48,17 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
   const temPJ = useMemo(() => s.accounts.some(a => !a.archived && ehContaEmpresa(a.name)), [s.accounts])
   const escopoAtivo = temPJ ? escopo : 'tudo'
 
-  const { accountsEscopo, txsEscopo, paysEscopo, movesEscopo } = useMemo(() => {
-    if (escopoAtivo === 'tudo') return { accountsEscopo: s.accounts, txsEscopo: s.txs, paysEscopo: s.cardPays, movesEscopo: s.moves }
-    const contasPJ = new Set(s.accounts.filter(a => ehContaEmpresa(a.name)).map(a => a.id))
-    const cartoesPJ = new Set(s.cards.filter(c => ehContaEmpresa(c.name)).map(c => c.id))
-    const ehPJ = (t: Tx) => t.account_id ? contasPJ.has(t.account_id) : t.card_id ? cartoesPJ.has(t.card_id) : false
-    const payEhPJ = (p: CardPayment) => p.account_id ? contasPJ.has(p.account_id) : cartoesPJ.has(p.card_id)
-    return {
-      accountsEscopo: s.accounts.filter(a => escopoAtivo === 'pj' ? ehContaEmpresa(a.name) : !ehContaEmpresa(a.name)),
-      txsEscopo: s.txs.filter(t => escopoAtivo === 'pj' ? ehPJ(t) : !ehPJ(t)),
-      paysEscopo: s.cardPays.filter(p => escopoAtivo === 'pj' ? payEhPJ(p) : (!cartoesPJ.has(p.card_id))),
-      movesEscopo: escopoAtivo === 'pj' ? [] : s.moves,
-    }
-  }, [escopoAtivo, s.accounts, s.cards, s.txs, s.cardPays, s.moves])
+  const { accounts: accountsEscopo, txs: txsEscopo, pays: paysEscopo, moves: movesEscopo } = useMemo(
+    () => porEscopo(escopoAtivo, s), [escopoAtivo, s.accounts, s.cards, s.txs, s.cardPays, s.moves]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const res = summary(month, txsEscopo, movesEscopo, accountsEscopo)
   const contasBanco = accountsEscopo.filter(a => a.kind !== 'alimentacao')
   const saldo = month === monthOf(today()) ? saldoContas(contasBanco.length ? contasBanco : accountsEscopo, s.txs, s.cardPays, s.transfers) : null
   const entrouReal = entrouNoMes(month, txsEscopo)
-  const saiuReal = saiuDoBolsoNoMes(month, txsEscopo, paysEscopo)
+  const gastos = gastosDoMes(month, txsEscopo).total
   const contasAbertas = escopoAtivo === 'pj' ? 0 : billsFor(month, s.bills, s.txs).filter(e => !e.paid).reduce((a, e) => a + +e.bill.amount, 0)
   const faltaPagar = escopoAtivo === 'pj' ? 0 : faturasAPagar(s.cards, s.txs, s.cardPays, today()) + contasAbertas
-  const tituloSaldo = escopoAtivo === 'tudo' ? undefined : escopoAtivo === 'pj' ? 'Saldo PJ' : 'Contas da casa (Pessoal)'
+  const tituloSaldo = escopoAtivo === 'pj' ? 'Dinheiro nas contas PJ' : 'Dinheiro nas contas'
 
   return (
     <div className="page">
@@ -85,7 +75,7 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
         </div>
       )}
 
-      <Etiqueta month={month} {...res} entrouReal={entrouReal} saldo={saldo} avista={saiuReal} faltaPagar={faltaPagar} titulo={saldo != null ? tituloSaldo : undefined} />
+      <Etiqueta month={month} {...res} entrouReal={entrouReal} saldo={saldo} gastos={gastos} faltaPagar={faltaPagar} titulo={saldo != null ? tituloSaldo : undefined} />
 
       <div className="abas" role="tablist">
         {ABAS_DINHEIRO.map(([id, n]) => (
@@ -95,7 +85,7 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
 
       {aba === 'mes' && <Lancamentos month={month} txs={txsEscopo} pays={paysEscopo} />}
       {aba === 'apagar' && (<><Cartoes month={month} /><Contas month={month} setMonth={setMonth} /></>)}
-      {aba === 'contas' && (<><Saldos /><Caixinhas month={month} /></>)}
+      {aba === 'saldos' && (<><Saldos /><Caixinhas month={month} /></>)}
     </div>
   )
 }
@@ -110,7 +100,7 @@ export function Etiqueta({
   guardou = 0,
   sobra = 0,
   saldo = null,
-  avista,
+  gastos,
   faltaPagar,
   somenteSaldo = false,
   titulo,
@@ -123,7 +113,7 @@ export function Etiqueta({
   guardou?: number
   sobra?: number
   saldo?: number | null
-  avista?: number
+  gastos?: number
   faltaPagar?: number
   somenteSaldo?: boolean
   titulo?: string
@@ -156,8 +146,8 @@ export function Etiqueta({
                 <b className="card-dinheiro-val entra">+ {money(entrouReal ?? entrou)}</b>
               </div>
               <div className="card-dinheiro-item">
-                <span className="card-dinheiro-rotulo">Saiu do bolso</span>
-                <b className="card-dinheiro-val">{money(avista ?? saiu)}</b>
+                <span className="card-dinheiro-rotulo">Gastos</span>
+                <b className="card-dinheiro-val">{money(gastos ?? saiu)}</b>
               </div>
               <div className="card-dinheiro-item">
                 <span className="card-dinheiro-rotulo">Falta pagar</span>
@@ -220,17 +210,16 @@ function useSubiu(valores: Record<string, number>, escopo: string) {
 
 /* ------------------------------------------------------------------ extrato / lançamentos */
 type MovExtrato =
-  | { tipo: 'tx'; id: string; dia: string; tx: Tx; valor: number; saiDaConta: boolean }
-  | { tipo: 'pay'; id: string; dia: string; pay: CardPayment; valor: number; saiDaConta: true }
+  | { tipo: 'tx'; id: string; dia: string; tx: Tx; valor: number }
+  | { tipo: 'pay'; id: string; dia: string; pay: CardPayment; valor: number }
 
 function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: CardPayment[] }) {
   const s = useStore()
-  const [filtro, setFiltro] = useState<'todos' | 'saiu' | 'cartao' | 'in'>('todos')
+  const [filtro, setFiltro] = useState<'todos' | 'gastos' | 'in'>(() => subHash() === 'gastos' ? 'gastos' : 'todos')
   const [busca, setBusca] = useState('')
   const [verBusca, setVerBusca] = useState(false)
-  const [verCats, setVerCats] = useState(false)
   const [catFiltro, setCatFiltro] = useState<{ mes: string; id: string | null }>({ mes: month, id: null })
-  const categoriaFiltro = catFiltro.mes === month ? catFiltro.id : null
+  const categoriaFiltro = filtro === 'gastos' && catFiltro.mes === month ? catFiltro.id : null
   const setCategoriaFiltro = (id: string | null) => setCatFiltro({ mes: month, id })
   const [aberto, setAberto] = useState<Tx | null>(null)
   const lancamentosRef = useRef<HTMLDivElement>(null)
@@ -238,28 +227,21 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
   const ym = month.slice(0, 7)
   const q = norm(busca)
 
-  // Na aba "Cartão", mostra as compras cuja fatura vence em `month`; nas demais, o movimento real pela data
+  // Em "Gastos" entram as compras do mês pela data (à vista e no cartão); no resto, o movimento real com as faturas pagas
   const base = useMemo<MovExtrato[]>(() => {
-    if (filtro === 'cartao') {
-      return txs
-        .filter(t => t.month === month && t.kind === 'out' && t.method === 'credito')
-        .map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount, saiDaConta: false }))
-    }
-    const doMesReal: MovExtrato[] = txs
-      .filter(t => t.occurred_on.slice(0, 7) === ym)
-      .map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount, saiDaConta: t.kind === 'out' && t.method !== 'credito' }))
+    const doMes: MovExtrato[] = txs
+      .filter(t => t.occurred_on.slice(0, 7) === ym && (filtro !== 'gastos' || t.kind === 'out'))
+      .map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount }))
+    if (filtro === 'gastos') return doMes
     const pagtosCartao: MovExtrato[] = pays
       .filter(p => p.paid_on.slice(0, 7) === ym)
-      .map(p => ({ tipo: 'pay' as const, id: `pay-${p.id}`, dia: p.paid_on, pay: p, valor: +p.amount, saiDaConta: true }))
-    return [...doMesReal, ...pagtosCartao]
-  }, [filtro, txs, pays, month, ym])
+      .map(p => ({ tipo: 'pay' as const, id: `pay-${p.id}`, dia: p.paid_on, pay: p, valor: +p.amount }))
+    return [...doMes, ...pagtosCartao]
+  }, [filtro, txs, pays, ym])
 
   const lista = useMemo(() => {
     return base.filter(m => {
-      if (categoriaFiltro) {
-        if (m.tipo !== 'tx' || (m.tx.category_id ?? '-') !== categoriaFiltro) return false
-      }
-      if (filtro === 'saiu' && !m.saiDaConta) return false
+      if (categoriaFiltro && (m.tipo !== 'tx' || (m.tx.category_id ?? '-') !== categoriaFiltro)) return false
       if (filtro === 'in' && (m.tipo !== 'tx' || m.tx.kind !== 'in')) return false
       if (q) {
         if (m.tipo === 'pay') {
@@ -286,38 +268,34 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
     return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
   }, [lista])
 
+  const gastos = gastosDoMes(month, txs)
   const porCategoria = useMemo(() => {
     const m = new Map<string, number>()
     for (const t of txs) {
-      if (t.occurred_on.slice(0, 7) === ym && t.kind === 'out') {
-        m.set(t.category_id ?? '-', (m.get(t.category_id ?? '-') ?? 0) + +t.amount)
-      }
+      if (t.occurred_on.slice(0, 7) === ym && t.kind === 'out') m.set(t.category_id ?? '-', (m.get(t.category_id ?? '-') ?? 0) + +t.amount)
     }
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [txs, ym])
   const maior = porCategoria[0]?.[1] ?? 0
-  const totalSaiu = porCategoria.reduce((a, [, v]) => a + v, 0)
   const cat = (id: string | null) => s.categories.find(k => k.id === id)
 
   const alternarCategoria = (id: string) => {
-    if (categoriaFiltro === id) {
-      setCategoriaFiltro(null)
-    } else {
-      setCategoriaFiltro(id)
-      if (filtro === 'in') setFiltro('todos')
-      setTimeout(() => {
-        lancamentosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      }, 50)
-    }
+    if (categoriaFiltro === id) return setCategoriaFiltro(null)
+    setCategoriaFiltro(id)
+    setTimeout(() => lancamentosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
+  const filtrar = (f: typeof filtro) => {
+    setFiltro(f); setCategoriaFiltro(null)
+    history.replaceState(null, '', f === 'gastos' ? '#dinheiro/gastos' : '#dinheiro')
+  }
+  const temFiltro = !!categoriaFiltro || !!q || filtro !== 'todos'
 
   return (
     <>
-      <div className="chips rola" style={{ marginTop: 12, marginBottom: 8 }}>
-        <button className="chip" aria-pressed={filtro === 'todos'} onClick={() => setFiltro('todos')}>Tudo</button>
-        <button className="chip" aria-pressed={filtro === 'saiu'} onClick={() => setFiltro('saiu')}>Saiu do bolso</button>
-        <button className="chip" aria-pressed={filtro === 'cartao'} onClick={() => setFiltro('cartao')}>No cartão</button>
-        <button className="chip folha" aria-pressed={filtro === 'in'} onClick={() => setFiltro('in')}>Entradas</button>
+      <div className="chips" style={{ marginTop: 12, marginBottom: 8, flexWrap: 'nowrap' }}>
+        <button className="chip" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={filtro === 'todos'} onClick={() => filtrar('todos')}>Tudo</button>
+        <button className="chip" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={filtro === 'gastos'} onClick={() => filtrar('gastos')}>Gastos</button>
+        <button className="chip folha" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={filtro === 'in'} onClick={() => filtrar('in')}>Entradas</button>
         <button
           type="button"
           className="chip"
@@ -325,19 +303,8 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
           aria-pressed={verBusca || !!q}
           onClick={() => { if (verBusca && !q) setVerBusca(false); else setVerBusca(v => !v) }}
         >
-          <Search size={15} />
+          <Search size={16} />
         </button>
-        {porCategoria.length > 0 && (
-          <button
-            type="button"
-            className="chip"
-            aria-label="Gastos por categoria"
-            aria-pressed={verCats || !!categoriaFiltro}
-            onClick={() => setVerCats(v => !v)}
-          >
-            <PieChart size={15} />
-          </button>
-        )}
       </div>
 
       {(verBusca || !!q) && (
@@ -353,69 +320,53 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
         />
       )}
 
-      {(verCats || !!categoriaFiltro) && porCategoria.length > 0 && (
-        <>
-          <div className="secao" style={{ marginTop: 10 }}>
-            <h2 className="subtitulo">Por categoria</h2>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {categoriaFiltro && (
-                <button
-                  type="button"
-                  className="link pequeno"
-                  style={{ color: 'var(--tomate)', fontWeight: 700 }}
-                  onClick={() => setCategoriaFiltro(null)}
-                >
-                  Ver todas
-                </button>
-              )}
-              <span className="pequeno leve num">{money(totalSaiu)}</span>
+      {filtro === 'gastos' && (
+        <div className={`bloco papel ${categoriaFiltro ? 'tem-filtro' : ''}`} role="region" aria-label={`Gastos de ${monthName(month)}`} style={{ padding: 12, marginBottom: 12 }}>
+          <div className="pequeno" style={{ fontWeight: 700 }}>Gastos de {monthName(month)}</div>
+          <div className="cabe"><Cartaz value={gastos.total} size="m" /></div>
+          {gastos.total > 0 && (
+            <div className="pequeno leve num" style={{ margin: '4px 0 10px' }}>
+              {money(gastos.total - gastos.cartao)} à vista · {money(gastos.cartao)} no cartão
             </div>
-          </div>
-          <div className={`bloco papel ${categoriaFiltro ? 'tem-filtro' : ''}`} role="region" aria-label="Gastos por categoria" style={{ padding: 8, marginBottom: 12 }}>
-            {porCategoria.slice(0, 7).map(([id, v]) => {
-              const ativa = categoriaFiltro === id
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => alternarCategoria(id)}
-                  className={`linha-categoria-filtro ${ativa ? 'ativa' : ''}`}
-                  aria-pressed={ativa}
-                  title={ativa ? 'Remover filtro' : `Filtrar por ${cat(id)?.name ?? 'Sem categoria'}`}
-                >
-                  <div className="linha-cat-topo">
-                    <span className="linha-cat-nome">
-                      <span style={{ fontSize: 18 }} aria-hidden>{cat(id)?.emoji ?? '📦'}</span>
-                      <span>{cat(id)?.name ?? 'Sem categoria'}</span>
-                      {ativa && <span className="linha-cat-badge">FILTRADO</span>}
-                    </span>
-                    <span className="num linha-cat-valor">
-                      {money(v)} <span className="leve pequeno">{Math.round((v / totalSaiu) * 100)}%</span>
-                    </span>
-                  </div>
-                  <div className="linha-cat-barra" aria-hidden>
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${(v / maior) * 100}%` }}
-                      transition={{ duration: 0.5 }}
-                      style={{
-                        height: '100%',
-                        borderRadius: 0,
-                        background: ativa ? 'var(--tomate)' : 'var(--abobora)'
-                      }}
-                    />
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        </>
+          )}
+          {porCategoria.map(([id, v]) => {
+            const ativa = categoriaFiltro === id
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => alternarCategoria(id)}
+                className={`linha-categoria-filtro ${ativa ? 'ativa' : ''}`}
+                aria-pressed={ativa}
+                title={ativa ? 'Ver todas' : `Ver só ${cat(id)?.name ?? 'Sem categoria'}`}
+              >
+                <div className="linha-cat-topo">
+                  <span className="linha-cat-nome">
+                    <span style={{ fontSize: 18 }} aria-hidden>{cat(id)?.emoji ?? '📦'}</span>
+                    <span>{cat(id)?.name ?? 'Sem categoria'}</span>
+                  </span>
+                  <span className="num linha-cat-valor">
+                    {money(v)} <span className="leve pequeno">{Math.round((v / gastos.total) * 100)}%</span>
+                  </span>
+                </div>
+                <div className="linha-cat-barra" aria-hidden>
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${(v / maior) * 100}%` }}
+                    transition={{ duration: 0.5 }}
+                    style={{ height: '100%', borderRadius: 0, background: ativa ? 'var(--tomate)' : 'var(--abobora)' }}
+                  />
+                </div>
+              </button>
+            )
+          })}
+        </div>
       )}
 
       <div className="secao" ref={lancamentosRef} style={{ marginTop: 10 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
           <h2 className="subtitulo">
-            {filtro === 'saiu' ? 'Saiu do bolso' : filtro === 'cartao' ? `Faturas de ${monthShort(month)}` : filtro === 'in' ? 'Entradas' : `Movimento de ${monthShort(month)}`}
+            {categoriaFiltro ? `${cat(categoriaFiltro)?.emoji ?? '📦'} ${cat(categoriaFiltro)?.name ?? 'Sem categoria'}` : filtro === 'gastos' ? 'Cada gasto' : filtro === 'in' ? 'Entradas' : `Movimento de ${monthShort(month)}`}
           </h2>
           {lista.length > 0 && (
             <span className="pequeno leve num">
@@ -425,31 +376,20 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
           )}
         </div>
         {categoriaFiltro && (
-          <button
-            type="button"
-            className="chip tomate"
-            style={{ minHeight: 30, padding: '0 10px', fontSize: 12.5 }}
-            onClick={() => setCategoriaFiltro(null)}
-            title="Limpar filtro de categoria"
-          >
-            {cat(categoriaFiltro)?.emoji ?? '📦'} {cat(categoriaFiltro)?.name ?? 'Sem categoria'} ✕
+          <button type="button" className="link pequeno" style={{ color: 'var(--tomate)', fontWeight: 700 }} onClick={() => setCategoriaFiltro(null)}>
+            Ver todos
           </button>
         )}
       </div>
 
       {porDia.length === 0 && (
         <div className="vazio">
-          <span className="emoji">{categoriaFiltro || q || filtro !== 'todos' ? '🔍' : '🪙'}</span>
-          {categoriaFiltro || q || filtro !== 'todos' ? (
+          <span className="emoji">{temFiltro ? '🔍' : '🪙'}</span>
+          {temFiltro ? (
             <>
-              Nenhum lançamento encontrado com esses filtros.
+              Nada encontrado aqui em {monthName(month)}.
               <br />
-              <button
-                type="button"
-                className="btn pequeno fantasma"
-                style={{ marginTop: 12 }}
-                onClick={() => { setCategoriaFiltro(null); setFiltro('todos'); setBusca(''); setVerBusca(false) }}
-              >
+              <button type="button" className="btn pequeno fantasma" style={{ marginTop: 12 }} onClick={() => { filtrar('todos'); setBusca(''); setVerBusca(false) }}>
                 Ver tudo
               </button>
             </>
@@ -541,14 +481,14 @@ function Contas({ month, setMonth }: { month: string; setMonth: (m: string) => v
     <>
       <div className="secao">
         <div>
-          <h2 className="subtitulo">Contas fixas e parceladas</h2>
+          <h2 className="subtitulo">Contas do mês</h2>
           {estados.length > 0 && (
             <div className="pequeno num" style={{ fontWeight: 700, color: falta > 0 ? 'var(--tomate)' : 'var(--folha)' }}>
               {falta > 0 ? `Falta ${money(falta)} de ${money(total)}` : `Tudo pago ✓ (${money(total)})`}
             </div>
           )}
         </div>
-        <button className="btn pequeno banana" onClick={() => setEditar('nova')}>+ Conta</button>
+        <button className="btn pequeno fantasma" onClick={() => setEditar('nova')}>+ Conta</button>
       </div>
       {estados.length === 0
         ? <div className="vazio"><span className="emoji">🧾</span>Cadastre contas fixas (aluguel, luz…) ou parceladas fora do cartão (ex: viagem em 10×).</div>
@@ -580,7 +520,7 @@ function Contas({ month, setMonth }: { month: string; setMonth: (m: string) => v
   )
 }
 
-function PagarConta({ estado, month, onClose }: { estado: BillState | null; month: string; onClose: () => void }) {
+export function PagarConta({ estado, month, onClose }: { estado: BillState | null; month: string; onClose: () => void }) {
   const s = useStore()
   const c = useCents(0)
   const [salvando, setSalvando] = useState(false)
@@ -832,7 +772,6 @@ function Cartoes({ month }: { month: string }) {
   const [pagar, setPagar] = useState<Card | null>(null)
   const [anterior, setAnterior] = useState<Card | null>(null)
   const cards = s.cards.filter(k => !k.archived)
-  const ctrl = controleCartaoMes(month, cards, s.txs, s.cardPays)
   const carimbos = useSubiu(Object.fromEntries(cards.map(k => [k.id, invoice(k, month, s.txs, s.cardPays).pago])), month)
   const faltaCartoes = cards.reduce((a, k) => a + invoice(k, month, s.txs, s.cardPays).falta, 0)
   const desfazer = async (id: string) => {
@@ -844,15 +783,14 @@ function Cartoes({ month }: { month: string }) {
     <>
       <div className="secao" style={{ marginTop: 14 }}>
         <div>
-          <h2 className="subtitulo">Cartões · {monthShort(month)}</h2>
+          <h2 className="subtitulo">Cartão de crédito</h2>
           {cards.length > 0 && (
             <div className="pequeno num" style={{ fontWeight: 700, color: faltaCartoes > 0 ? 'var(--tomate)' : 'var(--folha)' }}>
-              {faltaCartoes > 0 ? `Falta pagar ${money(faltaCartoes)}` : 'Tudo pago ✓'}
-              {ctrl.proximoMes > 0 && <span className="leve" style={{ fontWeight: 500 }}> · {monthShort(ctrl.proxMes)}: {money(ctrl.proximoMes)}</span>}
+              {faltaCartoes > 0 ? `Falta pagar ${money(faltaCartoes)} em ${monthShort(month)}` : `Faturas de ${monthShort(month)} pagas ✓`}
             </div>
           )}
         </div>
-        <button className="btn pequeno banana" onClick={() => setEditar('novo')}>+ Cartão</button>
+        <button className="btn pequeno fantasma" onClick={() => setEditar('novo')}>+ Cartão</button>
       </div>
       {cards.length === 0 && <div className="vazio"><span className="emoji">💳</span>Cadastre os cartões com dia de fechamento e vencimento. As compras parceladas caem sozinhas nas faturas certas.</div>}
       <div style={{ display: 'grid', gap: 12 }}>
@@ -862,60 +800,55 @@ function Cartoes({ month }: { month: string }) {
           const atual = invoiceMonth(today(), k)
           const meses = [...new Set(s.txs.filter(t => t.card_id === k.id && t.month >= atual).map(t => t.month))]
           const usado = meses.reduce((a, m) => a + invoice(k, m, s.txs, s.cardPays).falta, 0)
-          const parcial = f.pago > 0 && f.falta > 0
           return (
-            <motion.button key={k.id} className={`cartao cor-${k.color}`} onClick={() => setFatura(k)} whileTap={{ scale: 0.98 }} style={{ textAlign: 'left' }}>
+            <div key={k.id} className={`cartao cor-${k.color}`}>
               {carimbos.includes(k.id) && <span className="carimbo" aria-hidden>PAGO</span>}
-              <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative', zIndex: 1 }}>
-                <b style={{ fontSize: 18 }}>{k.name}</b>
-                <span className="pequeno" style={{ opacity: 0.85 }}>fecha {k.closing_day} · vence {k.due_day}</span>
-              </div>
-              <div style={{ position: 'relative', zIndex: 1 }}>
-                <div className="pequeno" style={{ opacity: 0.88 }}>
-                  {parcial
-                    ? `falta pagar em ${monthShort(month)} · ${n} ${n === 1 ? 'compra' : 'compras'}`
-                    : `fatura de ${monthShort(month)} · ${n} ${n === 1 ? 'compra' : 'compras'}${f.total > 0 && f.falta === 0 ? ' · paga ✓' : ''}`}
+              <button onClick={() => setFatura(k)} aria-label={`Ver a fatura do ${k.name}`} style={{ textAlign: 'left', position: 'relative', zIndex: 1, display: 'grid', gap: 2, width: '100%' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <b style={{ fontSize: 18 }}>{k.name}</b>
+                  <span className="pequeno" style={{ opacity: 0.85 }}>vence {venceEm(k, month)}</span>
+                </span>
+                <span className="pequeno" style={{ opacity: 0.9, marginTop: 6 }}>{f.falta > 0 ? 'Falta pagar' : f.total > 0 ? 'Fatura paga ✓' : 'Nenhuma compra nesta fatura'}</span>
+                <span className="cabe"><Cartaz value={f.falta > 0 ? f.falta : f.total} size="g" /></span>
+                {f.pago > 0 && f.falta > 0 && <span className="pequeno" style={{ opacity: 0.9 }}>já pago {money(f.pago)} de {money(f.total)}</span>}
+                <span className="pequeno" style={{ opacity: 0.9, fontWeight: 700 }}>ver {n === 1 ? 'a compra' : `as ${n} compras`} ›</span>
+              </button>
+              {k.limit_amount ? (
+                <div style={{ marginTop: 10, position: 'relative', zIndex: 1 }}>
+                  <div className="barrinha"><i style={{ width: `${Math.min(100, (usado / +k.limit_amount) * 100)}%` }} /></div>
+                  <div className="pequeno" style={{ opacity: 0.85, marginTop: 4 }}>livre no limite: {money(Math.max(0, +k.limit_amount - usado))}</div>
                 </div>
-                <div className="cabe"><Cartaz value={parcial ? f.falta : f.total} size="g" /></div>
-                {parcial && (
-                  <div className="pequeno" style={{ opacity: 0.9, marginTop: 2 }}>
-                    fatura {money(f.total)} · já pago {money(f.pago)}
-                  </div>
-                )}
-                {k.limit_amount ? (
-                  <div style={{ marginTop: 8 }}>
-                    <div className="barrinha"><i style={{ width: `${Math.min(100, (usado / +k.limit_amount) * 100)}%` }} /></div>
-                    <div className="pequeno" style={{ opacity: 0.85, marginTop: 4 }}>{money(usado)} usados de {money(+k.limit_amount)} · livre {money(Math.max(0, +k.limit_amount - usado))}</div>
-                  </div>
-                ) : null}
-              </div>
-            </motion.button>
+              ) : null}
+              {f.falta > 0 && (
+                <button className="btn banana cheio" style={{ marginTop: 12, position: 'relative', zIndex: 1 }} onClick={() => setPagar(k)}>
+                  Pagar fatura
+                </button>
+              )}
+            </div>
           )
         })}
       </div>
 
-      <Sheet open={!!fatura} onClose={() => setFatura(null)} title={fatura ? `${fatura.name} · ${monthShort(month)}` : ''}>
+      <Sheet open={!!fatura} onClose={() => setFatura(null)} title={fatura ? `${fatura.name} · fatura de ${monthShort(month)}` : ''}>
         {fatura && (() => {
           const f = invoice(fatura, month, s.txs, s.cardPays)
           const doMes = s.txs.filter(t => t.card_id === fatura.id && t.month === month)
           return (
             <>
-              <div className="grade2">
-                <div className="bloco papel" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>
-                  <div className="pequeno" style={{ fontWeight: 700 }}>Fatura</div><div className="cabe"><Cartaz value={f.total} size="m" /></div>
-                  {f.pago > 0 && <div className="pequeno leve">pago {money(f.pago)}</div>}
-                </div>
-                <div className={`bloco ${f.falta > 0 ? 'tomate' : 'folha'}`}>
-                  <div className="pequeno" style={{ fontWeight: 700 }}>{f.falta > 0 ? 'Falta pagar' : 'Paga'}</div>
-                  <div className="cabe"><Cartaz value={f.falta} size="m" /></div>
-                </div>
+              <div className={`bloco ${f.falta > 0 ? 'tomate' : 'folha'}`}>
+                <div className="pequeno" style={{ fontWeight: 700 }}>{f.falta > 0 ? 'Falta pagar' : f.total > 0 ? 'Fatura paga ✓' : 'Sem compras'} · vence {venceEm(fatura, month)}</div>
+                <div className="cabe"><Cartaz value={f.falta > 0 ? f.falta : f.total} size="g" /></div>
+                {f.pago > 0 && f.falta > 0 && <div className="pequeno" style={{ opacity: 0.9 }}>fatura {money(f.total)} · já pago {money(f.pago)}</div>}
               </div>
-              <div className="acoes" style={{ marginTop: 14 }}>
-                <button className="btn fantasma" onClick={() => setAnterior(fatura)}>+ Valor de antes</button>
-                <button className="btn folha" disabled={f.falta <= 0} onClick={() => setPagar(fatura)}>Pagar fatura</button>
+              {f.falta > 0 && (
+                <button className="btn folha cheio" style={{ marginTop: 12 }} onClick={() => setPagar(fatura)}>Pagar fatura · {money(f.falta)}</button>
+              )}
+              <div className="campo"><span>Compras desta fatura</span>
+                {doMes.length ? <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>{doMes.map(t => <LinhaTx key={t.id} t={t} onClick={() => setAberto(t)} />)}</div>
+                  : <p className="leve" style={{ margin: 0 }}>Nenhuma compra nesta fatura.</p>}
               </div>
               {f.pagos.length > 0 && (
-                <div className="campo"><span>Pagamentos</span>
+                <div className="campo"><span>Pagamentos feitos</span>
                   <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>
                     {f.pagos.map(p => (
                       <div className="linha" key={p.id} style={{ minHeight: 50 }}>
@@ -928,12 +861,11 @@ function Cartoes({ month }: { month: string }) {
                   </div>
                 </div>
               )}
-              <div className="campo"><span>Compras desta fatura · vence {venceEm(fatura, month)}</span>
-                {doMes.length ? <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>{doMes.map(t => <LinhaTx key={t.id} t={t} onClick={() => setAberto(t)} />)}</div>
-                  : <p className="leve" style={{ margin: 0 }}>Nenhuma compra nesta fatura.</p>}
+              <ProximosVencimentos card={fatura} depoisDe={month} onAbrir={setAberto} />
+              <div className="acoes">
+                <button className="btn fantasma" onClick={() => setAnterior(fatura)}>+ Valor de antes do app</button>
+                <button className="btn fantasma" onClick={() => { setEditar(fatura); setFatura(null) }}>Editar cartão</button>
               </div>
-              <ProximosVencimentos card={fatura} onAbrir={setAberto} />
-              <button className="btn fantasma cheio" style={{ marginTop: 16 }} onClick={() => { setEditar(fatura); setFatura(null) }}>Editar cartão</button>
             </>
           )
         })()}
@@ -964,23 +896,23 @@ function Cartoes({ month }: { month: string }) {
 
 const venceEm = (card: Card, mes: string) => `${dueDate(mes, card.due_day).getDate()} ${monthShort(mes)}`
 
-/** Todas as faturas que ainda vão vencer, com as compras e parcelas de cada uma */
-function ProximosVencimentos({ card, onAbrir }: { card: Card; onAbrir: (t: Tx) => void }) {
+/** As faturas seguintes que ainda vão vencer, com as compras e parcelas de cada uma */
+function ProximosVencimentos({ card, depoisDe, onAbrir }: { card: Card; depoisDe: string; onAbrir: (t: Tx) => void }) {
   const s = useStore()
   const hoje = today()
   const doCartao = s.txs.filter(t => t.card_id === card.id && t.kind === 'out')
-  const meses = [...new Set(doCartao.map(t => t.month))].filter(m => iso(dueDate(m, card.due_day)) >= hoje).sort()
+  const meses = [...new Set(doCartao.map(t => t.month))].filter(m => m > depoisDe && iso(dueDate(m, card.due_day)) >= hoje).sort()
   if (!meses.length) return null
   const total = meses.reduce((a, m) => a + invoice(card, m, s.txs, s.cardPays).falta, 0)
   return (
     <div className="campo">
-      <span>Próximos vencimentos · {money(total)}</span>
+      <span>Próximas faturas · {money(total)}</span>
       <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>
-        {meses.map((m, i) => {
+        {meses.map(m => {
           const f = invoice(card, m, s.txs, s.cardPays)
           const compras = doCartao.filter(t => t.month === m).sort((a, b) => +b.amount - +a.amount)
           return (
-            <details className="venc" key={m} open={i === 0}>
+            <details className="venc" key={m}>
               <summary>
                 <div className="meio">
                   <div className="nome">Vence {venceEm(card, m)}</div>
@@ -1011,7 +943,7 @@ function ProximosVencimentos({ card, onAbrir }: { card: Card; onAbrir: (t: Tx) =
 }
 
 /** Pagar fatura: o valor sai da conta escolhida e abate do que falta na fatura */
-function PagarFatura({ cartao, month, onClose, onSucesso }: { cartao: Card | null; month: string; onClose: () => void; onSucesso?: () => void }) {
+export function PagarFatura({ cartao, month, onClose, onSucesso }: { cartao: Card | null; month: string; onClose: () => void; onSucesso?: () => void }) {
   const s = useStore()
   const c = useCents(0)
   const [salvando, setSalvando] = useState(false)

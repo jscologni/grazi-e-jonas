@@ -31,7 +31,7 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
   const [conta, setConta] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmadoPara, setConfirmadoPara] = useState('')
-  const [painel, setPainel] = useState<'meio' | 'detalhes' | null>(null)
+  const [painel, setPainel] = useState<'conta' | 'detalhes' | null>(null)
 
   if (open && !aberto) {
     const pessoa = tx?.member_id ?? s.me?.user_id ?? null
@@ -144,17 +144,16 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
     onClose()
   }
 
-  const catSel = cats.find(k => k.id === cat)
   const contaNome = contaEfetiva ? s.accounts.find(a => a.id === contaEfetiva)?.name : null
-  const mostraMeio = painel === 'meio'
-    || (kind === 'out' && metodo === 'credito' && (!card || parcelas > 1 || antiga))
-    || (kind === 'in' && !contaEfetiva && contasDaPessoa(s.accounts, quem).length > 1)
-  const meioLabel = kind === 'in'
-    ? (contaNome ?? 'Escolher conta')
-    : metodo === 'credito'
-      ? `💳 ${card?.name ?? 'Cartão'}${parcelas > 1 ? ` · ${parcelas}×` : ''}`
-      : `${METHODS.find(m => m.id === metodo)?.label ?? metodo}${contaNome ? ` · ${contaNome}` : ''}`
-  const detalhesLabel = `${catSel?.emoji ?? '📦'} ${catSel?.name ?? 'Categoria'} · ${data === today() ? 'Hoje' : dayMonth(data)}`
+  const usaConta = kind === 'in' || (metodo !== 'credito' && metodo !== 'dinheiro')
+  const mostraConta = usaConta && (painel === 'conta' || (kind === 'in' && !contaEfetiva && contasDaPessoa(s.accounts, quem).length > 1))
+  const escolherMetodo = (m: Method) => {
+    setMetodo(m)
+    if (m === 'credito' && !cartao) setCartao(cards[0]?.id ?? null)
+    if (m === 'dinheiro') setConta(null)
+    else if (m === 'vale') setConta(vale?.id ?? null)
+    else if (!conta || ehVale(conta)) setConta(contaPadrao(s.accounts, quem))
+  }
 
   return (
     <Sheet open={open} onClose={busy ? () => {} : onClose} title={editando ? 'Lançamento' : kind === 'in' ? 'Entrou dinheiro' : 'Saiu dinheiro'}>
@@ -178,85 +177,93 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
         style={{ minHeight: 44, marginBottom: 4 }}
       />
 
-      <div className="atalhos-pag">
-        <button type="button" aria-expanded={mostraMeio} onClick={() => setPainel(p => p === 'meio' ? null : 'meio')}>
-          {meioLabel}
-        </button>
+      {kind === 'out' && (
+        <div className="campo"><span>Como pagou</span>
+          <div className="chips rola">
+            {METHODS.filter(m => m.id !== 'vale' || vale).map(m => (
+              <button key={m.id} className="chip" aria-pressed={metodo === m.id} disabled={parcelado} onClick={() => escolherMetodo(m.id as Method)}>
+                {m.id === 'credito' ? '💳 ' : ''}{m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {kind === 'out' && metodo === 'credito' && (
+        <div className="detalhes-pag" style={{ marginTop: 10 }}>
+          {!cards.length && <p className="pequeno" style={{ margin: 0, color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Dinheiro › A pagar › + Cartão.</p>}
+          {cards.length > 1 && (
+            <div className="chips" style={{ marginBottom: 10 }}>
+              {cards.map(k => <button key={k.id} className="chip" aria-pressed={cartao === k.id} disabled={parcelado} onClick={() => setCartao(k.id)}>💳 {k.name}</button>)}
+            </div>
+          )}
+          {parcelado && <p className="pequeno leve" style={{ margin: 0 }}>Parcela {tx?.installment} de {tx?.installments}.</p>}
+          {card && !editando && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <button className="fechar" onClick={() => setParcelas(p => Math.max(antiga ? 2 : 1, p - 1))} aria-label="Menos parcelas">−</button>
+                <b className="num" style={{ minWidth: 64, textAlign: 'center' }}>{parcelas === 1 ? 'À vista' : `${parcelas}×`}</b>
+                <button className="fechar" onClick={() => setParcelas(p => Math.min(48, p + 1))} aria-label="Mais parcelas">+</button>
+                {!antiga && c.value > 0 && primeiraFatura && (
+                  <span className="pequeno leve">{parcelas > 1 ? `${parcelas}× de ${money(valorParcela)}, ` : ''}fatura de {monthShort(primeiraFatura)}</span>
+                )}
+              </div>
+              {parcelas > 1 && (
+                <label className="campo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <input type="checkbox" checked={antiga} onChange={e => setAntiga(e.target.checked)} style={{ width: 22, height: 22 }} />
+                  <span style={{ margin: 0 }}>Compra antiga, algumas parcelas já pagas</span>
+                </label>
+              )}
+              {antiga && (
+                <>
+                  <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>Quantas já foram pagas</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
+                    <button className="fechar" onClick={() => setPagas(Math.max(1, jaPagas - 1))} aria-label="Menos parcelas pagas">−</button>
+                    <b className="num" style={{ minWidth: 64, textAlign: 'center' }}>{jaPagas}</b>
+                    <button className="fechar" onClick={() => setPagas(Math.min(parcelas - 1, jaPagas + 1))} aria-label="Mais parcelas pagas">+</button>
+                  </div>
+                  <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>A próxima parcela vence na fatura de</div>
+                  <div className="chips" style={{ marginTop: 6 }}>
+                    {proximas.map(m => <button key={m} className="chip" aria-pressed={mesInicial === m} onClick={() => setPrimeira(m)}>{monthShort(m)}</button>)}
+                  </div>
+                  {c.value > 0 && (
+                    <p className="aviso">
+                      {faltam === 1 ? `Falta 1 parcela de ${money(c.value)}` : `Faltam ${faltam} parcelas de ${money(c.value)}`}: a {jaPagas + 1}/{parcelas} em {monthShort(mesInicial)}
+                      {faltam > 1 ? ` e a última em ${monthShort(addMonths(mesInicial, faltam - 1))}` : ''}.
+                    </p>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="campo"><span>Categoria</span>
+        <div className="chips rola">
+          {cats.map(k => <button key={k.id} className="chip" aria-pressed={cat === k.id} onClick={() => setCat(cat === k.id ? null : k.id)}>{k.emoji} {k.name}</button>)}
+        </div>
+      </div>
+
+      <div className="atalhos-pag" style={usaConta ? undefined : { gridTemplateColumns: '1fr' }}>
+        {usaConta && (
+          <button type="button" aria-expanded={mostraConta} onClick={() => setPainel(p => p === 'conta' ? null : 'conta')}>
+            🏦 {contaNome ?? 'Escolher conta'}
+          </button>
+        )}
         <button type="button" aria-expanded={painel === 'detalhes'} onClick={() => setPainel(p => p === 'detalhes' ? null : 'detalhes')}>
-          {detalhesLabel}
+          {s.memberName(quem) || 'Quem'} · {data === today() ? 'Hoje' : dayMonth(data)}
         </button>
       </div>
 
-      {mostraMeio && (
+      {mostraConta && (
         <div className="detalhes-pag">
-          {kind === 'out' && (
-            <div className="campo"><span>Como pagou</span>
-              <div className="chips">
-                {METHODS.filter(m => m.id !== 'vale' || vale).map(m => <button key={m.id} className="chip" aria-pressed={metodo === m.id} disabled={parcelado}
-                  onClick={() => { setMetodo(m.id as Method); if (m.id === 'credito' && !cartao) setCartao(cards[0]?.id ?? null); if (m.id === 'dinheiro') setConta(null); else if (m.id === 'vale') setConta(vale?.id ?? null); else if (!conta || ehVale(conta)) setConta(contaPadrao(s.accounts, quem)) }}>{m.label}</button>)}
-              </div>
-              {metodo === 'credito' && (cards.length ? (
-                <>
-                  <div className="chips" style={{ marginTop: 8 }}>
-                    {cards.map(k => <button key={k.id} className="chip" aria-pressed={cartao === k.id} disabled={parcelado} onClick={() => setCartao(k.id)}>💳 {k.name}</button>)}
-                  </div>
-                  {!editando && (
-                    <>
-                      <label className="campo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <input type="checkbox" checked={antiga} onChange={e => { setAntiga(e.target.checked); if (e.target.checked) setParcelas(p => Math.max(2, p)) }} style={{ width: 22, height: 22 }} />
-                        <span style={{ margin: 0 }}>Compra antiga, com parcelas já pagas</span>
-                      </label>
-                      <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>{antiga ? 'Total de parcelas da compra' : 'Parcelas'}</div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
-                        <button className="fechar" onClick={() => setParcelas(p => Math.max(antiga ? 2 : 1, p - 1))} aria-label="Menos parcelas">−</button>
-                        <b className="num" style={{ minWidth: 70, textAlign: 'center' }}>{parcelas === 1 ? 'À vista' : `${parcelas}×`}</b>
-                        <button className="fechar" onClick={() => setParcelas(p => Math.min(48, p + 1))} aria-label="Mais parcelas">+</button>
-                        {!antiga && c.value > 0 && primeiraFatura && (
-                          <span className="pequeno leve">{parcelas > 1 ? `${parcelas}× de ${money(valorParcela)}, ` : ''}1ª na fatura de {monthShort(primeiraFatura)}</span>
-                        )}
-                      </div>
-                      {antiga && card && (
-                        <>
-                          <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>Quantas já foram pagas</div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
-                            <button className="fechar" onClick={() => setPagas(Math.max(1, jaPagas - 1))} aria-label="Menos parcelas pagas">−</button>
-                            <b className="num" style={{ minWidth: 70, textAlign: 'center' }}>{jaPagas}</b>
-                            <button className="fechar" onClick={() => setPagas(Math.min(parcelas - 1, jaPagas + 1))} aria-label="Mais parcelas pagas">+</button>
-                          </div>
-                          <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>A próxima parcela vence na fatura de</div>
-                          <div className="chips" style={{ marginTop: 6 }}>
-                            {proximas.map(m => <button key={m} className="chip" aria-pressed={mesInicial === m} onClick={() => setPrimeira(m)}>{monthShort(m)}</button>)}
-                          </div>
-                          {c.value > 0 && (
-                            <p className="aviso">
-                              {faltam === 1 ? `Falta 1 parcela de ${money(c.value)}` : `Faltam ${faltam} parcelas de ${money(c.value)}`}: a {jaPagas + 1}/{parcelas} em {monthShort(mesInicial)}
-                              {faltam > 1 ? ` e a última em ${monthShort(addMonths(mesInicial, faltam - 1))}` : ''}.
-                            </p>
-                          )}
-                        </>
-                      )}
-                    </>
-                  )}
-                  {parcelado && <p className="pequeno leve">Parcela {tx?.installment} de {tx?.installments}.</p>}
-                </>
-              ) : <p className="pequeno" style={{ color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Dinheiro › Cartões.</p>)}
-            </div>
-          )}
-
-          {(kind === 'in' || (metodo !== 'credito' && metodo !== 'dinheiro')) && (
-            <EscolherConta value={conta} onChange={id => { setConta(id); if (kind === 'out') { if (ehVale(id)) setMetodo('vale'); else if (metodo === 'vale') setMetodo('debito') } }} titulo={kind === 'in' ? 'Entrou em qual conta' : 'Saiu de qual conta'} />
-          )}
+          <EscolherConta value={conta} onChange={id => { setConta(id); if (kind === 'out') { if (ehVale(id)) setMetodo('vale'); else if (metodo === 'vale') setMetodo('debito') } }} titulo={kind === 'in' ? 'Entrou em qual conta' : 'Saiu de qual conta'} />
         </div>
       )}
 
       {painel === 'detalhes' && (
         <div className="detalhes-pag">
-          <div className="campo"><span>Categoria</span>
-            <div className="chips">
-              {cats.map(k => <button key={k.id} className="chip" aria-pressed={cat === k.id} onClick={() => setCat(cat === k.id ? null : k.id)}>{k.emoji} {k.name}</button>)}
-            </div>
-          </div>
-
           <div className="campo"><span>{kind === 'in' ? 'Quem recebeu' : 'Quem gastou'}</span>
             <div className="chips">
               {s.members.map(m => <button key={m.user_id} className="chip" aria-pressed={quem === m.user_id} onClick={() => {

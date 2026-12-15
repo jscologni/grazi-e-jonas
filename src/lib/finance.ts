@@ -170,8 +170,8 @@ export function faturasAPagar(cards: Card[], txs: Tx[], pays: CardPayment[], hoj
   return soma
 }
 
-/** Próxima fatura com valor em aberto (ordenada pelo vencimento mais próximo) */
-export function proximaFatura(cards: Card[], txs: Tx[], pays: CardPayment[], hoje: string) {
+/** Faturas com valor em aberto (fechadas e a atual), da que vence primeiro para a última */
+export function faturasAbertas(cards: Card[], txs: Tx[], pays: CardPayment[], hoje: string) {
   const opcoes: { card: Card; month: string; total: number; pago: number; falta: number; due: Date }[] = []
   for (const card of cards.filter(k => !k.archived)) {
     const ate = invoiceMonth(hoje, card)
@@ -181,9 +181,11 @@ export function proximaFatura(cards: Card[], txs: Tx[], pays: CardPayment[], hoj
       if (f.falta > 0) opcoes.push({ card, month, ...f, due: dueDate(month, card.due_day) })
     }
   }
-  opcoes.sort((a, b) => a.due.getTime() - b.due.getTime())
-  return opcoes[0] ?? null
+  return opcoes.sort((a, b) => a.due.getTime() - b.due.getTime())
 }
+
+/** Próxima fatura com valor em aberto (a de vencimento mais próximo) */
+export const proximaFatura = (cards: Card[], txs: Tx[], pays: CardPayment[], hoje: string) => faturasAbertas(cards, txs, pays, hoje)[0] ?? null
 
 /** Total de gastos do mês fora do cartão de crédito (Pix, débito, dinheiro e fixas à vista) */
 export function gastosAVistaDoMes(month: string, txs: Tx[]) {
@@ -192,16 +194,16 @@ export function gastosAVistaDoMes(month: string, txs: Tx[]) {
     .reduce((a, t) => a + +t.amount, 0)
 }
 
-/** Dinheiro que realmente saiu das contas no mês pela data real (à vista + pagamentos de fatura) */
-export function saiuDoBolsoNoMes(month: string, txs: Tx[], pays: CardPayment[]) {
+/** Tudo o que foi gasto no mês pela data da compra (à vista e no cartão); pagamento de fatura não conta de novo */
+export function gastosDoMes(month: string, txs: Tx[]) {
   const ym = month.slice(0, 7)
-  const avista = txs
-    .filter(t => t.occurred_on.slice(0, 7) === ym && t.kind === 'out' && t.method !== 'credito')
-    .reduce((a, t) => a + +t.amount, 0)
-  const faturasPagas = pays
-    .filter(p => p.paid_on.slice(0, 7) === ym)
-    .reduce((a, p) => a + +p.amount, 0)
-  return Math.round((avista + faturasPagas) * 100) / 100
+  let total = 0, cartao = 0
+  for (const t of txs) {
+    if (t.kind !== 'out' || t.occurred_on.slice(0, 7) !== ym) continue
+    total += +t.amount
+    if (t.method === 'credito') cartao += +t.amount
+  }
+  return { total: Math.round(total * 100) / 100, cartao: Math.round(cartao * 100) / 100 }
 }
 
 /** Entradas reais ocorridas dentro do mês */
@@ -279,21 +281,24 @@ export function alertaDestinoErrado(kind: Kind, desc: string): string | null {
   const d = norm(desc)
   if (!d) return null
   if (kind === 'out' && /\bfatura\b|pag(ar|amento).{0,10}cart(ao|oes)/.test(d))
-    return 'Pagamento de fatura deve ser feito em Dinheiro › Cartões › Pagar fatura (para abater a fatura e não dobrar o gasto).'
+    return 'Pagamento de fatura deve ser feito em Dinheiro › A pagar › Pagar fatura (para abater a fatura e não dobrar o gasto).'
   if (/\btransfer|\benviei (pro|para|pra)\b|\bmandei (pro|para|pra)\b/.test(d))
     return 'Se foi passagem de dinheiro entre contas de vocês (ex: PJ ↔ Pessoal), lance em Dinheiro › Saldos › Transferir.'
   return null
 }
 
-/** Resume quanto foi passado no crédito dentro do mês vs. o que já está na fatura seguinte */
-export function controleCartaoMes(month: string, cards: Card[], txs: Tx[], pays: CardPayment[]) {
-  const ym = month.slice(0, 7)
-  const ativos = cards.filter(c => !c.archived)
-  const proxMes = addMonths(month, 1)
-  const compradoNoMes = txs
-    .filter(t => t.kind === 'out' && t.method === 'credito' && t.occurred_on.slice(0, 7) === ym)
-    .reduce((a, t) => a + +t.amount, 0)
-  const faturasDoMes = ativos.reduce((a, c) => a + invoice(c, month, txs, pays).total, 0)
-  const proximoMes = ativos.reduce((a, c) => a + invoice(c, proxMes, txs, pays).total, 0)
-  return { compradoNoMes, faturasDoMes, proximoMes, proxMes }
+/** Separa contas, lançamentos, faturas pagas e caixinhas da casa (pessoal) e da empresa (PJ) */
+export function porEscopo(escopo: 'tudo' | 'pessoal' | 'pj', d: { accounts: Account[]; cards: Card[]; txs: Tx[]; cardPays: CardPayment[]; moves: GoalMove[] }) {
+  if (escopo === 'tudo') return { accounts: d.accounts, txs: d.txs, pays: d.cardPays, moves: d.moves }
+  const pj = escopo === 'pj'
+  const contasPJ = new Set(d.accounts.filter(a => ehContaEmpresa(a.name)).map(a => a.id))
+  const cartoesPJ = new Set(d.cards.filter(c => ehContaEmpresa(c.name)).map(c => c.id))
+  const ehPJ = (t: Tx) => t.account_id ? contasPJ.has(t.account_id) : t.card_id ? cartoesPJ.has(t.card_id) : false
+  const payEhPJ = (p: CardPayment) => p.account_id ? contasPJ.has(p.account_id) : cartoesPJ.has(p.card_id)
+  return {
+    accounts: d.accounts.filter(a => ehContaEmpresa(a.name) === pj),
+    txs: d.txs.filter(t => ehPJ(t) === pj),
+    pays: d.cardPays.filter(p => pj ? payEhPJ(p) : !cartoesPJ.has(p.card_id)),
+    moves: pj ? [] : d.moves,
+  }
 }

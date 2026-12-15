@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import {
   alertaDestinoErrado, alertaDuplicataFatura, alertaDuplicataTx,
-  alertaSaldoInsuficiente, billInstallment, billsFor, contaPadrao, contasDaPessoa, controleCartaoMes, ehContaEmpresa,
-  entrouNoMes, gastosAVistaDoMes, proximaFatura, saiuDoBolsoNoMes,
+  alertaSaldoInsuficiente, billInstallment, billsFor, contaPadrao, contasDaPessoa, ehContaEmpresa,
+  entrouNoMes, faturasAbertas, gastosAVistaDoMes, gastosDoMes, proximaFatura,
 } from '../src/lib/finance.ts'
 import type { Account, Bill, Card, CardPayment, Tx } from '../src/lib/types.ts'
 
@@ -39,14 +39,10 @@ assert.match(alertaDestinoErrado('out', 'Pagamento fatura nubank') ?? '', /Pagar
 assert.match(alertaDestinoErrado('out', 'Transferência para pessoal') ?? '', /Transferir/)
 assert.equal(alertaDestinoErrado('out', 'Mercado Bistek'), null)
 
-// 5) Controle mensal do cartão (compras no mês vs. fatura seguinte) e identificação PJ
+// 5) Identificação PJ
 assert.equal(ehContaEmpresa('Nubank PJ'), true)
 assert.equal(ehContaEmpresa('Nubank Pessoal'), false)
 const cartoes = [{ id: 'c1', name: 'Nubank Grazi', color: 'uva', closing_day: 3, due_day: 10, limit_amount: 4000, owner: GRAZI, archived: false, created_at: '2026-10-01' }] as Card[]
-const ctrl = controleCartaoMes('2026-11-01', cartoes, txs, pays)
-assert.equal(ctrl.compradoNoMes, 110.26)
-assert.equal(ctrl.faturasDoMes, 0)
-assert.equal(ctrl.proximoMes, 110.26)
 
 // 6) Contas parceladas (ex: viagem em 10x fora do cartão)
 const bills: Bill[] = [
@@ -67,7 +63,10 @@ const prox = proximaFatura(cartoes, txs, pays, '2026-12-05')
 assert.equal(prox?.month, '2026-12-01')
 assert.equal(prox?.falta, 110.26)
 assert.equal(gastosAVistaDoMes('2026-12-01', txs), 0)
-assert.equal(saiuDoBolsoNoMes('2026-11-01', txs, pays), 225)
+assert.equal(faturasAbertas(cartoes, txs, pays, '2026-12-05').length, 1)
+// gastos do mês contam a compra no cartão pela data dela (nov), e o pagamento da fatura não entra de novo
+assert.deepEqual(gastosDoMes('2026-11-01', txs), { total: 110.26, cartao: 110.26 })
+assert.deepEqual(gastosDoMes('2026-12-01', txs), { total: 0, cartao: 0 })
 assert.equal(entrouNoMes('2026-11-01', txs), 0)
 
 console.log('ok: travas financeiras validadas')
