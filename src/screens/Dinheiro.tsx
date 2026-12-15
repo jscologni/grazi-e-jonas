@@ -4,7 +4,7 @@ import { Search } from 'lucide-react'
 import { CARD_COLORS, GOAL_COLORS, METHODS } from '../lib/catalog'
 import {
   alertaDuplicataFatura, alertaSaldoInsuficiente, billsFor, contaPadrao,
-  ehContaEmpresa, ehGastoDoMes, entrouNoMes, gastosDoMes, goalProgress, invoice, invoiceMonth,
+  accountBalance, ehContaEmpresa, ehGastoDoMes, entrouNoMes, gastosDoMes, goalProgress, invoice, invoiceMonth,
   doQuem, type BillState,
 } from '../lib/finance'
 import { addMonths, dayMonth, dueDate, iso, monthName, monthOf, monthShort, money, norm, parseISO, today } from '../lib/format'
@@ -16,6 +16,7 @@ import { Lancar } from './Lancar'
 import { DeQuem, EscolherConta, Saldos } from './Saldos'
 
 type Aba = 'mes' | 'saldos'
+type Filtro = 'entrou' | 'saiu' | 'falta'
 
 const lerSubAba = (): Aba => {
   const p = location.hash.replace('#', '').split('/')[1]
@@ -27,6 +28,7 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
   const s = useStore()
   const [aba, setAba] = useState<Aba>(lerSubAba)
   const [escolhido, setQuem] = useState<string | null>(null)
+  const [filtro, setFiltro] = useState<Filtro | null>(null)
 
   useEffect(() => {
     const h = () => { if (location.hash.startsWith('#dinheiro')) setAba(lerSubAba()) }
@@ -42,12 +44,14 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
   const temPJ = useMemo(() => s.accounts.some(a => !a.archived && ehContaEmpresa(a.name)), [s.accounts])
   const quem = escolhido ?? s.me?.user_id ?? s.members[0]?.user_id ?? ''
   const pj = quem === 'pj'
-  const { txs, pays, cards, bills, goals } = useMemo(
+  const { accounts, txs, pays, cards, bills, goals } = useMemo(
     () => doQuem(quem, { ...s, cards: s.cards.filter(k => !k.archived), goals: s.goals.filter(g => !g.archived) }),
     [quem, s.accounts, s.cards, s.bills, s.goals, s.txs, s.cardPays, s.moves]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const gastos = gastosDoMes(month, txs)
   const temPagar = cards.length + bills.length > 0
+  const saldo = accounts.filter(a => !a.archived && a.kind !== 'alimentacao').reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
+  const filtrar = (f: Filtro) => setFiltro(atual => atual === f ? null : f)
   const falta = cards.reduce((a, k) => a + invoice(k, month, s.txs, s.cardPays).falta, 0)
     + billsFor(month, bills, s.txs).filter(e => !e.paid).reduce((a, e) => a + +e.bill.amount, 0)
 
@@ -61,11 +65,11 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
       {(s.members.length > 1 || temPJ) && (
         <div className="segmento" style={{ marginBottom: 10 }} aria-label="De quem ver">
           {s.members.map(m => (
-            <button key={m.user_id} type="button" aria-pressed={quem === m.user_id} onClick={() => setQuem(m.user_id)}>
+            <button key={m.user_id} type="button" aria-pressed={quem === m.user_id} onClick={() => { setQuem(m.user_id); setFiltro(null) }}>
               <Adesivo fruit={m.fruit} size={20} /> {m.name}
             </button>
           ))}
-          {temPJ && <button type="button" aria-pressed={pj} onClick={() => setQuem('pj')}>PJ</button>}
+          {temPJ && <button type="button" aria-pressed={pj} onClick={() => { setQuem('pj'); setFiltro(null) }}>PJ</button>}
         </div>
       )}
 
@@ -78,29 +82,27 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
         <>
           <div className="card-financeiro card-dinheiro-resumo">
             <div className="card-financeiro-topo">
-              <div className="card-financeiro-rotulo"><span>Gastos de {monthName(month)}</span></div>
-              <div className="card-financeiro-valor cabe"><Cartaz value={gastos.total} size="xg" /></div>
+              <div className="card-financeiro-rotulo"><span>{pj ? 'Dinheiro nas contas PJ' : 'Dinheiro nas contas'}</span></div>
+              <div className="card-financeiro-valor cabe"><Cartaz value={saldo} size="xg" /></div>
             </div>
             <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: `repeat(${temPagar ? 3 : 2}, 1fr)` }}>
-              <div className="card-dinheiro-item">
-                <span className="card-dinheiro-rotulo">Entrou</span>
-                <b className="card-dinheiro-val entra" style={{ fontSize: 'clamp(12px, 3.7vw, 15px)', whiteSpace: 'nowrap' }}>{money(entrouNoMes(month, txs))}</b>
-              </div>
-              <div className="card-dinheiro-item">
-                <span className="card-dinheiro-rotulo">No cartão</span>
-                <b className="card-dinheiro-val" style={{ fontSize: 'clamp(12px, 3.7vw, 15px)', whiteSpace: 'nowrap' }}>{money(gastos.cartao)}</b>
-              </div>
-              {temPagar && (
-                <div className="card-dinheiro-item">
-                  <span className="card-dinheiro-rotulo">Falta pagar</span>
-                  <b className={`card-dinheiro-val ${falta > 0 ? 'sai' : 'entra'}`} style={{ fontSize: 'clamp(12px, 3.7vw, 15px)', whiteSpace: 'nowrap' }}>{money(falta)}</b>
-                </div>
-              )}
+              {([['entrou', 'Entrou', entrouNoMes(month, txs), 'entra'], ['saiu', 'Saiu', gastos.total, 'sai'],
+                ...(temPagar ? [['falta', 'Falta pagar', falta, falta > 0 ? 'sai' : 'entra']] : [])] as [Filtro, string, number, string][]).map(([id, nome, v, cor]) => (
+                <button key={id} type="button" className="card-dinheiro-item filtro" aria-pressed={filtro === id} onClick={() => filtrar(id)}>
+                  <span className="card-dinheiro-rotulo">{nome}</span>
+                  <b className={`card-dinheiro-val ${cor}`} style={{ fontSize: 'clamp(12px, 3.7vw, 15px)', whiteSpace: 'nowrap' }}>{money(v)}</b>
+                </button>
+              ))}
             </div>
           </div>
+          {filtro && (
+            <button type="button" className="link pequeno" style={{ minHeight: 36, margin: '6px 4px 0', color: 'var(--tomate)' }} onClick={() => setFiltro(null)}>
+              Mostrando só {filtro === 'entrou' ? 'o que entrou' : filtro === 'saiu' ? 'o que saiu' : 'o que falta pagar'} · ver tudo ✕
+            </button>
+          )}
 
-          {(!pj || temPagar) && <ParaPagar month={month} setMonth={setMonth} cards={cards} bills={bills} quem={pj ? null : quem} />}
-          <Lancamentos key={quem} month={month} txs={txs} pays={pays} />
+          {filtro !== 'entrou' && filtro !== 'saiu' && (!pj || temPagar) && <ParaPagar month={month} setMonth={setMonth} cards={cards} bills={bills} quem={pj ? null : quem} soAbertos={filtro === 'falta'} />}
+          {filtro !== 'falta' && <Lancamentos key={`${quem}-${filtro}`} month={month} txs={txs} pays={pays} modo={filtro ?? 'tudo'} />}
         </>
       )}
     </div>
@@ -132,7 +134,7 @@ type MovExtrato =
   | { tipo: 'tx'; id: string; dia: string; tx: Tx; valor: number }
   | { tipo: 'pay'; id: string; dia: string; pay: CardPayment; valor: number }
 
-function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: CardPayment[] }) {
+function Lancamentos({ month, txs, pays, modo }: { month: string; txs: Tx[]; pays: CardPayment[]; modo: 'tudo' | 'entrou' | 'saiu' }) {
   const s = useStore()
   const [busca, setBusca] = useState('')
   const [verBusca, setVerBusca] = useState(false)
@@ -149,6 +151,10 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
     const base: MovExtrato[] = categoriaFiltro
       ? txs.filter(t => ehGastoDoMes(t, month) && (t.category_id ?? '-') === categoriaFiltro)
           .map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount }))
+      : modo === 'saiu'
+      ? txs.filter(t => ehGastoDoMes(t, month)).map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount }))
+      : modo === 'entrou'
+      ? txs.filter(t => t.kind === 'in' && t.occurred_on.slice(0, 7) === ym).map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount }))
       : [
           ...txs.filter(t => t.occurred_on.slice(0, 7) === ym).map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount })),
           ...pays.filter(p => p.paid_on.slice(0, 7) === ym).map(p => ({ tipo: 'pay' as const, id: `pay-${p.id}`, dia: p.paid_on, pay: p, valor: +p.amount })),
@@ -160,7 +166,7 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
         : `${m.tx.description} ${s.categories.find(k => k.id === m.tx.category_id)?.name ?? ''} ${s.cards.find(k => k.id === m.tx.card_id)?.name ?? ''} ${s.accounts.find(a => a.id === m.tx.account_id)?.name ?? ''}`
       return norm(`${texto} ${money(m.valor)} ${m.valor}`).includes(q)
     })
-  }, [categoriaFiltro, txs, pays, month, ym, q, s.categories, s.cards, s.accounts])
+  }, [categoriaFiltro, modo, txs, pays, month, ym, q, s.categories, s.cards, s.accounts])
 
   const porDia = useMemo(() => {
     const m = new Map<string, MovExtrato[]>()
@@ -187,7 +193,7 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
 
   return (
     <>
-      {porCategoria.length > 0 && (
+      {modo !== 'entrou' && porCategoria.length > 0 && (
         <>
           <div className="secao"><h2 className="subtitulo">Para onde foi</h2></div>
           <div className="bloco papel" style={{ padding: 8 }}>
@@ -216,7 +222,7 @@ function Lancamentos({ month, txs, pays }: { month: string; txs: Tx[]; pays: Car
       )}
 
       <div className="secao" ref={lancamentosRef}>
-        <h2 className="subtitulo">{categoriaFiltro ? nomeCat(categoriaFiltro) : 'Lançamentos'}</h2>
+        <h2 className="subtitulo">{categoriaFiltro ? nomeCat(categoriaFiltro) : modo === 'saiu' ? 'O que saiu' : modo === 'entrou' ? 'O que entrou' : 'Lançamentos'}</h2>
         {categoriaFiltro
           ? <button type="button" className="link pequeno" style={{ color: 'var(--tomate)' }} onClick={() => setCatFiltro({ mes: month, id: null })}>Ver todos ✕</button>
           : <button type="button" className="chip" aria-label="Buscar lançamentos" aria-pressed={verBusca || !!q} onClick={() => { if (verBusca && !q) setVerBusca(false); else setVerBusca(v => !v) }}><Search size={16} /></button>}
@@ -301,7 +307,7 @@ export function LinhaTx({ t, onClick }: { t: Tx; onClick: () => void }) {
 
 /* ------------------------------------------------------------------ contas fixas */
 /* ------------------------------------------------------------------ para pagar: contas do mês e faturas numa lista só */
-function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; setMonth: (m: string) => void; cards: Card[]; bills: Bill[]; quem: string | null }) {
+function ParaPagar({ month, setMonth, cards, bills, quem, soAbertos = false }: { month: string; setMonth: (m: string) => void; cards: Card[]; bills: Bill[]; quem: string | null; soAbertos?: boolean }) {
   const s = useStore()
   const [pagarConta, setPagarConta] = useState<BillState | null>(null)
   const [editarConta, setEditarConta] = useState<Bill | 'nova' | null>(null)
@@ -366,11 +372,11 @@ function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; set
       {(abertos.length > 0 || verPagas) && (
         <div className="folha-lista">
           {abertos.map(linha)}
-          {verPagas && pagos.map(linha)}
+          {verPagas && !soAbertos && pagos.map(linha)}
         </div>
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 10 }}>
-        {pagos.length > 0 && (
+        {pagos.length > 0 && !soAbertos && (
           <button className="link pequeno" style={{ minHeight: 36, marginRight: 'auto' }} onClick={() => setVerPagas(v => !v)}>
             {verPagas ? 'Esconder as pagas' : `Ver as pagas (${pagos.length})`}
           </button>
