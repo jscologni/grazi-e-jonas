@@ -170,6 +170,28 @@ export function faturasAPagar(cards: Card[], txs: Tx[], pays: CardPayment[], hoj
   return soma
 }
 
+/** Próxima fatura com valor em aberto (ordenada pelo vencimento mais próximo) */
+export function proximaFatura(cards: Card[], txs: Tx[], pays: CardPayment[], hoje: string) {
+  const opcoes: { card: Card; month: string; total: number; pago: number; falta: number; due: Date }[] = []
+  for (const card of cards.filter(k => !k.archived)) {
+    const ate = invoiceMonth(hoje, card)
+    const meses = new Set(txs.filter(t => t.card_id === card.id && t.month <= ate).map(t => t.month))
+    for (const month of meses) {
+      const f = invoice(card, month, txs, pays)
+      if (f.falta > 0) opcoes.push({ card, month, ...f, due: dueDate(month, card.due_day) })
+    }
+  }
+  opcoes.sort((a, b) => a.due.getTime() - b.due.getTime())
+  return opcoes[0] ?? null
+}
+
+/** Total de gastos do mês fora do cartão de crédito (Pix, débito, dinheiro e fixas à vista) */
+export function gastosAVistaDoMes(month: string, txs: Tx[]) {
+  return txs
+    .filter(t => t.month === month && t.kind === 'out' && t.method !== 'credito')
+    .reduce((a, t) => a + +t.amount, 0)
+}
+
 export const ehContaEmpresa = (name: string) => /\b(pj|empresa|mei|cnpj|empresarial)\b/.test(norm(name))
 
 /** Contas bancárias (não alimentação) ativas pertencentes a uma pessoa */

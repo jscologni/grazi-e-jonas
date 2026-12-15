@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeftRight, FileSpreadsheet, Landmark, UtensilsCrossed, X } from 'lucide-react'
-import { accountBalance, alertaSaldoInsuficiente, contaPadrao, faturasAPagar, saldoVale } from '../lib/finance'
+import { accountBalance, alertaSaldoInsuficiente, contaPadrao, ehContaEmpresa, faturasAPagar, saldoVale } from '../lib/finance'
 import { dayMonth, money, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
@@ -38,16 +38,18 @@ export function Saldos() {
   const [transferir, setTransferir] = useState(false)
   const contas = s.accounts.filter(a => !a.archived)
   const saldos = contas.map(a => ({ a, v: accountBalance(a, s.txs, s.cardPays, s.transfers) }))
-  const total = saldos.reduce((t, x) => t + x.v, 0)
+  const saldosCasa = saldos.filter(x => !ehContaEmpresa(x.a.name))
+  const saldosPJ = saldos.filter(x => ehContaEmpresa(x.a.name))
+  const totalCasa = saldosCasa.reduce((t, x) => t + x.v, 0)
   const faturas = faturasAPagar(s.cards, s.txs, s.cardPays, today())
-  const livre = total - (saldoVale(s.accounts, s.txs, s.cardPays, s.transfers) ?? 0) - faturas // cartão alimentação não paga fatura
+  const livre = totalCasa - (saldoVale(s.accounts, s.txs, s.cardPays, s.transfers) ?? 0) - faturas // cartão alimentação não paga fatura
   const donos = [...s.members.map(m => m.user_id), null]
 
   return (
     <>
       {contas.length > 0 && (
         <div className="grade2" style={{ marginTop: 18 }}>
-          <div className="bloco papel"><div className="pequeno" style={{ fontWeight: 700 }}>Nas contas</div><div className="cabe"><Cartaz value={total} size="m" /></div></div>
+          <div className="bloco papel"><div className="pequeno" style={{ fontWeight: 700 }}>{saldosPJ.length ? 'Nas contas da casa' : 'Nas contas'}</div><div className="cabe"><Cartaz value={totalCasa} size="m" /></div></div>
           <div className={`bloco ${livre < 0 ? 'tomate' : 'folha'}`}>
             <div className="pequeno" style={{ fontWeight: 700 }}>Livre depois das faturas</div>
             <div className="cabe"><Cartaz value={livre} size="m" /></div>
@@ -56,7 +58,7 @@ export function Saldos() {
         </div>
       )}
 
-      <div className="secao"><h2 className="subtitulo">Contas</h2>
+      <div className="secao"><h2 className="subtitulo">{saldosPJ.length ? 'Contas da casa' : 'Contas'}</h2>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn pequeno fantasma" onClick={() => setExtrato({ conta: null })}><FileSpreadsheet size={16} /> Extrato</button>
           <button className="btn pequeno banana" onClick={() => setEditar('nova')}>+ Conta</button>
@@ -70,7 +72,7 @@ export function Saldos() {
       )}
 
       {donos.map(dono => {
-        const lista = saldos.filter(x => (x.a.owner ?? null) === dono)
+        const lista = saldosCasa.filter(x => (x.a.owner ?? null) === dono)
         if (!lista.length) return null
         const m = s.member(dono)
         return (
@@ -90,6 +92,23 @@ export function Saldos() {
           </section>
         )
       })}
+
+      {saldosPJ.length > 0 && (
+        <section className="banca">
+          <h3 className="banca-titulo">🏢 Empresa (PJ)
+            <span className="conta num">{money(saldosPJ.reduce((t, x) => t + x.v, 0))}</span></h3>
+          <div className="folha-lista">
+            {saldosPJ.map(({ a, v }) => (
+              <button className="linha" key={a.id} onClick={() => setEditar(a)}>
+                <span className="tag-pj">PJ</span>
+                <div className="meio"><div className="nome">{a.name}</div>
+                  <div className="info">{s.memberName(a.owner) || 'Empresa'} · início {dayMonth(a.initial_date)}</div></div>
+                <span className={`valor ${v < 0 ? '' : 'entra'}`} style={v < 0 ? { color: 'var(--tomate)' } : undefined}>{money(v)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {contas.length > 1 && <button className="btn fantasma cheio" style={{ marginTop: 14 }} onClick={() => setTransferir(true)}><ArrowLeftRight size={18} /> Transferir entre contas</button>}
       <Transferencias />
       {contas.length > 0 && (

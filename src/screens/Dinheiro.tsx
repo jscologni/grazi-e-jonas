@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CARD_COLORS, GOAL_COLORS, METHODS } from '../lib/catalog'
 import {
   alertaDuplicataFatura, alertaSaldoInsuficiente, billsFor, contaPadrao,
-  controleCartaoMes, ehContaEmpresa, goalProgress, invoice, invoiceMonth, saldoContas, saldoVale, summary, type BillState,
+  controleCartaoMes, ehContaEmpresa, faturasAPagar, gastosAVistaDoMes, goalProgress, invoice, invoiceMonth, saldoContas, summary, type BillState,
 } from '../lib/finance'
 import { addMonths, dayMonth, dueDate, iso, monthName, monthOf, monthShort, money, norm, parseISO, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
@@ -13,21 +13,23 @@ import { Adesivo, Cartaz, MesNav, Sheet, Teclado, useCents } from '../ui'
 import { Lancar } from './Lancar'
 import { EscolherConta, Saldos } from './Saldos'
 
-type Aba = 'mes' | 'saldos' | 'contas' | 'cartoes' | 'caixinhas'
+type Aba = 'mes' | 'apagar' | 'contas'
 type Escopo = 'tudo' | 'pessoal' | 'pj'
 
 const ABAS_DINHEIRO: [Aba, string][] = [
-  ['mes', 'Lançamentos'], ['saldos', 'Saldos'], ['contas', 'Contas fixas'], ['cartoes', 'Cartões'], ['caixinhas', 'Caixinhas'],
+  ['mes', 'Gastos'], ['apagar', 'A pagar'], ['contas', 'Contas'],
 ]
 const lerSubAba = (): Aba => {
-  const p = location.hash.replace('#', '').split('/')[1] as Aba | undefined
-  return ABAS_DINHEIRO.some(([id]) => id === p) ? (p as Aba) : 'mes'
+  const p = location.hash.replace('#', '').split('/')[1]
+  if (p === 'apagar' || p === 'cartoes') return 'apagar'
+  if (p === 'contas' || p === 'saldos' || p === 'caixinhas') return 'contas'
+  return 'mes'
 }
 
 export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
   const s = useStore()
   const [aba, setAba] = useState<Aba>(lerSubAba)
-  const [escopo, setEscopo] = useState<Escopo>('tudo')
+  const [escopo, setEscopo] = useState<Escopo>('pessoal')
 
   useEffect(() => {
     const h = () => { if (location.hash.startsWith('#dinheiro')) setAba(lerSubAba()) }
@@ -56,9 +58,12 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
   }, [escopoAtivo, s.accounts, s.cards, s.txs, s.moves])
 
   const res = summary(month, txsEscopo, movesEscopo, accountsEscopo)
-  const saldo = month === monthOf(today()) ? saldoContas(accountsEscopo, s.txs, s.cardPays, s.transfers) : null
-  const vale = escopoAtivo === 'pj' ? null : saldoVale(s.accounts, s.txs, s.cardPays, s.transfers)
-  const tituloSaldo = escopoAtivo === 'tudo' ? undefined : escopoAtivo === 'pj' ? 'Saldo PJ' : 'Saldo pessoal'
+  const contasBanco = accountsEscopo.filter(a => a.kind !== 'alimentacao')
+  const saldo = month === monthOf(today()) ? saldoContas(contasBanco.length ? contasBanco : accountsEscopo, s.txs, s.cardPays, s.transfers) : null
+  const avista = gastosAVistaDoMes(month, txsEscopo)
+  const contasAbertas = escopoAtivo === 'pj' ? 0 : billsFor(month, s.bills, s.txs).filter(e => !e.paid).reduce((a, e) => a + +e.bill.amount, 0)
+  const faltaPagar = escopoAtivo === 'pj' ? 0 : faturasAPagar(s.cards, s.txs, s.cardPays, today()) + contasAbertas
+  const tituloSaldo = escopoAtivo === 'tudo' ? undefined : escopoAtivo === 'pj' ? 'Saldo PJ' : 'Contas da casa (Pessoal)'
 
   return (
     <div className="page">
@@ -69,13 +74,13 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
 
       {temPJ && (
         <div className="segmento" style={{ marginBottom: 10 }} aria-label="Separar contas pessoais e PJ">
-          {([['tudo', 'Tudo'], ['pessoal', 'Pessoal'], ['pj', 'PJ']] as [Escopo, string][]).map(([id, n]) => (
+          {([['pessoal', 'Pessoal'], ['pj', 'PJ'], ['tudo', 'Tudo']] as [Escopo, string][]).map(([id, n]) => (
             <button key={id} type="button" aria-pressed={escopoAtivo === id} onClick={() => setEscopo(id)}>{n}</button>
           ))}
         </div>
       )}
 
-      <Etiqueta month={month} {...res} saldo={saldo} vale={vale} titulo={saldo != null ? tituloSaldo : undefined} />
+      <Etiqueta month={month} {...res} saldo={saldo} avista={avista} faltaPagar={faltaPagar} titulo={saldo != null ? tituloSaldo : undefined} />
 
       <div className="abas" role="tablist">
         {ABAS_DINHEIRO.map(([id, n]) => (
@@ -84,10 +89,8 @@ export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: str
       </div>
 
       {aba === 'mes' && <Lancamentos month={month} txs={txsEscopo} />}
-      {aba === 'saldos' && <Saldos />}
-      {aba === 'contas' && <Contas month={month} setMonth={setMonth} />}
-      {aba === 'cartoes' && <Cartoes month={month} />}
-      {aba === 'caixinhas' && <Caixinhas month={month} />}
+      {aba === 'apagar' && (<><Cartoes month={month} /><Contas month={month} setMonth={setMonth} /></>)}
+      {aba === 'contas' && (<><Saldos /><Caixinhas month={month} /></>)}
     </div>
   )
 }
@@ -101,7 +104,8 @@ export function Etiqueta({
   guardou = 0,
   sobra = 0,
   saldo = null,
-  vale = null,
+  avista,
+  faltaPagar,
   somenteSaldo = false,
   titulo,
 }: {
@@ -112,7 +116,8 @@ export function Etiqueta({
   guardou?: number
   sobra?: number
   saldo?: number | null
-  vale?: number | null
+  avista?: number
+  faltaPagar?: number
   somenteSaldo?: boolean
   titulo?: string
 }) {
@@ -136,38 +141,49 @@ export function Etiqueta({
         </div>
       </div>
       {!somenteSaldo && (
-        <div className="card-dinheiro-linhas">
-          {inicial !== 0 && (
-            <div className="card-dinheiro-item">
-              <span className="card-dinheiro-rotulo">Saldo inicial</span>
-              <b className="card-dinheiro-val">{money(inicial)}</b>
-            </div>
-          )}
-          <div className="card-dinheiro-item">
-            <span className="card-dinheiro-rotulo">Entrou no mês</span>
-            <b className="card-dinheiro-val entra">+ {money(entrou)}</b>
-          </div>
-          <div className="card-dinheiro-item">
-            <span className="card-dinheiro-rotulo">Saiu no mês</span>
-            <b className="card-dinheiro-val sai">− {money(saiu)}</b>
-          </div>
-          {guardou !== 0 && (
-            <div className="card-dinheiro-item">
-              <span className="card-dinheiro-rotulo">Guardou</span>
-              <b className="card-dinheiro-val uva">{money(guardou)}</b>
-            </div>
-          )}
-          {saldo != null && (
-            <div className="card-dinheiro-item">
-              <span className="card-dinheiro-rotulo">Sobra do mês</span>
-              <b className={`card-dinheiro-val ${sobra < 0 ? 'sai' : 'sobra'}`}>{money(sobra)}</b>
-            </div>
-          )}
-          {saldo != null && vale != null && (
-            <div className="card-dinheiro-item">
-              <span className="card-dinheiro-rotulo">Alimentação</span>
-              <b className="card-dinheiro-val folha">{money(vale)}</b>
-            </div>
+        <div className="card-dinheiro-linhas" style={saldo != null ? { gridTemplateColumns: 'repeat(3, 1fr)' } : undefined}>
+          {saldo != null ? (
+            <>
+              <div className="card-dinheiro-item">
+                <span className="card-dinheiro-rotulo">Entrou</span>
+                <b className="card-dinheiro-val entra">+ {money(entrou)}</b>
+              </div>
+              <div className="card-dinheiro-item">
+                <span className="card-dinheiro-rotulo">À vista</span>
+                <b className="card-dinheiro-val">{money(avista ?? saiu)}</b>
+              </div>
+              <div className="card-dinheiro-item">
+                <span className="card-dinheiro-rotulo">Falta pagar</span>
+                <b className={`card-dinheiro-val ${(faltaPagar ?? 0) > 0 ? 'sai' : 'entra'}`}>{money(faltaPagar ?? 0)}</b>
+              </div>
+            </>
+          ) : (
+            <>
+              {inicial !== 0 && (
+                <div className="card-dinheiro-item">
+                  <span className="card-dinheiro-rotulo">Saldo inicial</span>
+                  <b className="card-dinheiro-val">{money(inicial)}</b>
+                </div>
+              )}
+              <div className="card-dinheiro-item">
+                <span className="card-dinheiro-rotulo">Entrou no mês</span>
+                <b className="card-dinheiro-val entra">+ {money(entrou)}</b>
+              </div>
+              <div className="card-dinheiro-item">
+                <span className="card-dinheiro-rotulo">Saiu no mês</span>
+                <b className="card-dinheiro-val sai">− {money(saiu)}</b>
+              </div>
+              {guardou !== 0 && (
+                <div className="card-dinheiro-item">
+                  <span className="card-dinheiro-rotulo">Guardou</span>
+                  <b className="card-dinheiro-val uva">{money(guardou)}</b>
+                </div>
+              )}
+              <div className="card-dinheiro-item">
+                <span className="card-dinheiro-rotulo">Sobra do mês</span>
+                <b className={`card-dinheiro-val ${sobra < 0 ? 'sai' : 'sobra'}`}>{money(sobra)}</b>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -200,6 +216,7 @@ function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
   const s = useStore()
   const [filtro, setFiltro] = useState<'todos' | 'in' | 'out' | 'avista' | 'cartao' | string>('todos')
   const [busca, setBusca] = useState('')
+  const [verCats, setVerCats] = useState(false)
   const [catFiltro, setCatFiltro] = useState<{ mes: string; id: string | null }>({ mes: month, id: null })
   const categoriaFiltro = catFiltro.mes === month ? catFiltro.id : null
   const setCategoriaFiltro = (id: string | null) => setCatFiltro({ mes: month, id })
@@ -208,6 +225,9 @@ function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
 
   const doMes = txs.filter(t => t.month === month)
   const q = norm(busca)
+  const cards = s.cards.filter(k => !k.archived)
+  const saiuAVista = gastosAVistaDoMes(month, txs)
+  const compradoCartao = controleCartaoMes(month, cards, txs, s.cardPays).compradoNoMes
 
   const lista = useMemo(() => {
     return doMes.filter(t => {
@@ -260,7 +280,20 @@ function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
 
   return (
     <>
-      {porCategoria.length > 0 && (
+      <div className="grade2" style={{ marginTop: 14 }}>
+        <div className="bloco papel">
+          <div className="pequeno leve" style={{ fontWeight: 700 }}>Já saiu da conta</div>
+          <div className="cabe"><Cartaz value={saiuAVista} size="m" /></div>
+          <div className="pequeno leve">Pix, débito e fixas</div>
+        </div>
+        <div className="bloco banana">
+          <div className="pequeno" style={{ fontWeight: 700 }}>Passado no cartão</div>
+          <div className="cabe"><Cartaz value={compradoCartao} size="m" /></div>
+          <div className="pequeno" style={{ opacity: 0.78 }}>compras em {monthShort(month)}</div>
+        </div>
+      </div>
+
+      {(verCats || !!categoriaFiltro) && porCategoria.length > 0 && (
         <>
           <div className="secao">
             <h2 className="subtitulo">Para onde foi</h2>
@@ -355,15 +388,19 @@ function Lancamentos({ month, txs }: { month: string; txs: Tx[] }) {
 
       <div className="chips rola" style={{ marginBottom: 10 }}>
         <button className="chip" aria-pressed={filtro === 'todos'} onClick={() => setFiltro('todos')}>Todos</button>
-        <button className="chip folha" aria-pressed={filtro === 'in'} onClick={() => setFiltro('in')}>Entradas</button>
-        <button className="chip tomate" aria-pressed={filtro === 'out'} onClick={() => setFiltro('out')}>Saídas</button>
         <button className="chip" aria-pressed={filtro === 'avista'} onClick={() => setFiltro('avista')}>À vista</button>
-        <button className="chip" aria-pressed={filtro === 'cartao'} onClick={() => setFiltro('cartao')}>No cartão</button>
+        <button className="chip" aria-pressed={filtro === 'cartao'} onClick={() => setFiltro('cartao')}>Cartão</button>
+        <button className="chip folha" aria-pressed={filtro === 'in'} onClick={() => setFiltro('in')}>Entradas</button>
         {s.members.map(m => (
           <button key={m.user_id} className="chip" aria-pressed={filtro === m.user_id} onClick={() => setFiltro(m.user_id)}>
             <Adesivo fruit={m.fruit} size={20} /> {m.name}
           </button>
         ))}
+        {porCategoria.length > 0 && (
+          <button type="button" className="chip" aria-pressed={verCats || !!categoriaFiltro} onClick={() => setVerCats(v => !v)}>
+            📊 Categorias
+          </button>
+        )}
       </div>
 
       {porDia.length === 0 && (
@@ -444,12 +481,17 @@ function Contas({ month, setMonth }: { month: string; setMonth: (m: string) => v
   const carimbos = useSubiu(Object.fromEntries(estados.map(e => [e.bill.id, e.paid ? 1 : 0])), month)
   return (
     <>
-      <div className="grade2" style={{ marginTop: 18 }}>
-        <div className="bloco tomate"><div className="pequeno" style={{ fontWeight: 700 }}>Falta pagar</div><div className="cabe"><Cartaz value={falta} size="m" /></div></div>
-        <div className="bloco papel"><div className="pequeno" style={{ fontWeight: 700 }}>Total do mês</div><div className="cabe"><Cartaz value={total} size="m" /></div></div>
+      <div className="secao">
+        <div>
+          <h2 className="subtitulo">Contas fixas e parceladas</h2>
+          {estados.length > 0 && (
+            <div className="pequeno num" style={{ fontWeight: 700, color: falta > 0 ? 'var(--tomate)' : 'var(--folha)' }}>
+              {falta > 0 ? `Falta ${money(falta)} de ${money(total)}` : `Tudo pago ✓ (${money(total)})`}
+            </div>
+          )}
+        </div>
+        <button className="btn pequeno banana" onClick={() => setEditar('nova')}>+ Conta</button>
       </div>
-      <div className="secao"><h2 className="subtitulo">Vencimentos</h2>
-        <button className="btn pequeno banana" onClick={() => setEditar('nova')}>+ Conta</button></div>
       {estados.length === 0
         ? <div className="vazio"><span className="emoji">🧾</span>Cadastre contas fixas (aluguel, luz…) ou parceladas fora do cartão (ex: viagem em 10×).</div>
         : <div className="folha-lista">
@@ -739,6 +781,7 @@ function Cartoes({ month }: { month: string }) {
     [s.cardPays, month],
   )
   const totalPagoMes = pagosMes.reduce((a, p) => a + +p.amount, 0)
+  const faltaCartoes = cards.reduce((a, k) => a + invoice(k, month, s.txs, s.cardPays).falta, 0)
   const desfazer = async (id: string) => {
     const { error } = await supabase.from('card_payments').delete().eq('id', id)
     if (error) return s.toast(say(error), 'erro')
@@ -746,22 +789,18 @@ function Cartoes({ month }: { month: string }) {
   }
   return (
     <>
-      {cards.length > 0 && (
-        <div className="grade2" style={{ marginTop: 18 }}>
-          <div className="bloco papel">
-            <div className="pequeno" style={{ fontWeight: 700 }}>Passado em {monthShort(month)}</div>
-            <div className="cabe"><Cartaz value={ctrl.compradoNoMes} size="m" /></div>
-            <div className="pequeno leve">pela data da compra</div>
-          </div>
-          <div className="bloco banana">
-            <div className="pequeno" style={{ fontWeight: 700 }}>Fatura de {monthShort(ctrl.proxMes)}</div>
-            <div className="cabe"><Cartaz value={ctrl.proximoMes} size="m" /></div>
-            <div className="pequeno" style={{ opacity: 0.78 }}>já comprometido</div>
-          </div>
+      <div className="secao" style={{ marginTop: 14 }}>
+        <div>
+          <h2 className="subtitulo">Cartões · {monthShort(month)}</h2>
+          {cards.length > 0 && (
+            <div className="pequeno num" style={{ fontWeight: 700, color: faltaCartoes > 0 ? 'var(--tomate)' : 'var(--folha)' }}>
+              {faltaCartoes > 0 ? `Falta pagar ${money(faltaCartoes)}` : 'Tudo pago ✓'}
+              {ctrl.proximoMes > 0 && <span className="leve" style={{ fontWeight: 500 }}> · {monthShort(ctrl.proxMes)}: {money(ctrl.proximoMes)}</span>}
+            </div>
+          )}
         </div>
-      )}
-      <div className="secao"><h2 className="subtitulo">Faturas de {monthName(month)}</h2>
-        <button className="btn pequeno banana" onClick={() => setEditar('novo')}>+ Cartão</button></div>
+        <button className="btn pequeno banana" onClick={() => setEditar('novo')}>+ Cartão</button>
+      </div>
       {cards.length === 0 && <div className="vazio"><span className="emoji">💳</span>Cadastre os cartões com dia de fechamento e vencimento. As compras parceladas caem sozinhas nas faturas certas.</div>}
       <div style={{ display: 'grid', gap: 12 }}>
         {cards.map(k => {

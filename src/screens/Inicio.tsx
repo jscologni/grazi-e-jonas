@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Bell, Broom, ChevronRight, FileSpreadsheet, ShoppingBasket, UtensilsCrossed, Wallet } from 'lucide-react'
+import { Bell, Broom, ChevronRight, FileSpreadsheet, ShoppingBasket } from 'lucide-react'
 import { avisoTeste, desligarAvisos, estadoAvisos, ligarAvisos, type Estado } from '../lib/avisos'
-import { accountBalance, choreStatus } from '../lib/finance'
-import { dayMonth, firstName, money, monthOf, today } from '../lib/format'
+import { accountBalance, billsFor, choreStatus, ehContaEmpresa, faturasAPagar, gastosAVistaDoMes, proximaFatura, summary } from '../lib/finance'
+import { dayMonth, firstName, iso, money, monthOf, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import { Adesivo, Cartaz, Sheet } from '../ui'
 import { Escolher, NovaSenha } from './Entrar'
 import { ImportarExtrato } from './Extrato'
 
-type Ir = (aba: 'lista' | 'dinheiro' | 'casa') => void
+type Ir = (aba: 'lista' | 'dinheiro' | 'casa', sub?: string) => void
 
 /** Cartão alimentação: pelo tipo da conta ou, nas antigas, pelo nome */
 const ehVale = (a: { kind?: string; name: string }) =>
@@ -34,25 +34,25 @@ export function Inicio({ ir }: { ir: Ir }) {
   const tarefas = s.chores.filter(c => choreStatus(c.last_done_at, c.every_days).late)
   const outro = s.members.find(m => m.user_id !== s.me?.user_id)
   const bancos = s.accounts.filter(a => !a.archived)
-  const nasContas = bancos.reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
+  const contasPJ = bancos.filter(a => ehContaEmpresa(a.name))
+  const contasCasa = bancos.filter(a => !ehContaEmpresa(a.name) && !ehVale(a))
+  const saldoCasa = (contasPJ.length ? contasCasa : bancos).reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
+  const saldoPJ = contasPJ.reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
+  const pjIds = new Set(contasPJ.map(a => a.id))
+  const txsCasa = s.txs.filter(t => !t.account_id || !pjIds.has(t.account_id))
+  const res = summary(mes, txsCasa, s.moves, contasCasa)
+  const avista = gastosAVistaDoMes(mes, txsCasa)
+  const contasAbertas = billsFor(mes, s.bills, s.txs).filter(e => !e.paid)
+  const faltaPagar = faturasAPagar(s.cards, s.txs, s.cardPays, today()) + contasAbertas.reduce((a, e) => a + +e.bill.amount, 0)
+  const proxFatura = proximaFatura(s.cards, s.txs, s.cardPays, today())
+  const proxConta = !proxFatura ? contasAbertas[0] ?? null : null
 
-  // contas de banco primeiro, cartão alimentação por último
-  const contasOrdenadas = [...bancos].sort((a, b) => Number(ehVale(a)) - Number(ehVale(b)) || a.name.localeCompare(b.name))
-
-  // lista de contas maior que o espaço: esfumado no fim até rolar tudo
-  const contasRef = useRef<HTMLDivElement>(null)
-  const [rola, setRola] = useState(false)
-  const medirContas = () => {
-    const el = contasRef.current
-    setRola(!!el && el.scrollHeight - el.clientHeight - el.scrollTop > 4)
-  }
   // em tela baixa o botão do extrato encolhe para não ficar embaixo do "Lançar"
   const extratoRef = useRef<HTMLButtonElement>(null)
   const [aperto, setAperto] = useState(0)
   const semExtrato = !s.txs.some(t => t.import_id && t.month === mes)
   useLayoutEffect(() => {
     const medir = () => {
-      medirContas()
       const b = extratoRef.current, fab = document.querySelector('.fab')
       if (!b || !fab) return setAperto(0)
       const rb = b.getBoundingClientRect(), rf = fab.getBoundingClientRect()
@@ -76,66 +76,66 @@ export function Inicio({ ir }: { ir: Ir }) {
         </button>
       </div>
 
-      {/* Card Financeiro Unificado (Sunset Glow) */}
+      {/* Card Financeiro Unificado: Saldo pessoal + 3 números */}
       <div className="card-financeiro" style={ordem(0)}>
         <button
-          onClick={() => ir('dinheiro')}
+          onClick={() => ir('dinheiro', 'contas')}
           className="card-financeiro-topo"
-          aria-label="Ver o dinheiro da casa"
+          aria-label="Ver as contas da casa"
         >
           <div className="card-financeiro-rotulo">
-            <span>Saldo total nas contas</span>
+            <span>{contasPJ.length ? 'Contas da casa (Pessoal)' : 'Saldo total nas contas'}</span>
             <ChevronRight size={18} className="card-financeiro-brilho" aria-hidden />
           </div>
           <div className="card-financeiro-valor cabe">
-            <Cartaz value={nasContas} size="xg" contar="saldo" />
+            <Cartaz value={saldoCasa} size="xg" contar="saldo" />
           </div>
         </button>
 
-        {bancos.length > 0 && (
-          <div className={`card-financeiro-contas ${rola ? 'rola' : ''}`} ref={contasRef} onScroll={medirContas}>
-            {contasOrdenadas.map((a, n) => {
-              const v = accountBalance(a, s.txs, s.cardPays, s.transfers)
-              const dono = s.member(a.owner)
-              const vale = ehVale(a)
-              return (
-                <button
-                  className="card-financeiro-linha"
-                  key={a.id}
-                  style={ordem(1 + Math.min(n, 4))}
-                  onClick={() => ir('dinheiro')}
-                >
-                  <div
-                    className="card-financeiro-icone"
-                    style={{
-                      background: vale ? 'var(--folha-claro)' : dono ? 'var(--uva-claro)' : 'var(--chao)'
-                    }}
-                  >
-                    {vale ? (
-                      <UtensilsCrossed size={18} style={{ color: 'var(--folha)' }} />
-                    ) : dono ? (
-                      <Adesivo fruit={dono.fruit} size={24} />
-                    ) : (
-                      <Wallet size={18} style={{ color: 'var(--uva)' }} />
-                    )}
-                  </div>
-                  <div className="meio">
-                    <div className="nome">{a.name}</div>
-                    <div className="info">
-                      {vale
-                        ? (dono ? `Vale alimentação • ${dono.name}` : 'Vale alimentação')
-                        : (dono ? dono.name : 'Conta da casa')}
-                    </div>
-                  </div>
-                  <span className={`valor ${v < 0 ? 'sai' : 'entra'}`} style={v < 0 ? { color: 'var(--tomate)' } : undefined}>
-                    {money(v)}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
+        <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+          <button className="card-dinheiro-item" style={{ textAlign: 'left' }} onClick={() => ir('dinheiro')}>
+            <span className="card-dinheiro-rotulo">Entrou</span>
+            <b className="card-dinheiro-val entra" style={{ fontSize: 15 }}>+ {money(res.entrou)}</b>
+          </button>
+          <button className="card-dinheiro-item" style={{ textAlign: 'left' }} onClick={() => ir('dinheiro')}>
+            <span className="card-dinheiro-rotulo">À vista</span>
+            <b className="card-dinheiro-val" style={{ fontSize: 15 }}>{money(avista)}</b>
+          </button>
+          <button className="card-dinheiro-item" style={{ textAlign: 'left' }} onClick={() => ir('dinheiro', 'apagar')}>
+            <span className="card-dinheiro-rotulo">Falta pagar</span>
+            <b className={`card-dinheiro-val ${faltaPagar > 0 ? 'sai' : 'entra'}`} style={{ fontSize: 15 }}>{money(faltaPagar)}</b>
+          </button>
+        </div>
       </div>
+
+      {contasPJ.length > 0 && (
+        <button className="pj-faixa" style={ordem(1)} onClick={() => ir('dinheiro', 'contas')}>
+          <div style={{ minWidth: 0 }}>
+            <div><span className="tag-pj">PJ</span><b style={{ fontSize: 14.5 }}>{contasPJ.map(a => a.name).join(' · ')}</b></div>
+            <div className="pequeno leve">separada dos gastos da casa</div>
+          </div>
+          <span className="num valor entra" style={{ fontWeight: 800, fontSize: 16, whiteSpace: 'nowrap' }}>{money(saldoPJ)}</span>
+        </button>
+      )}
+
+      {(proxFatura || proxConta) && (
+        <div className="vence-card" style={ordem(2)}>
+          <div style={{ minWidth: 0 }}>
+            <div className="pequeno leve" style={{ fontWeight: 700 }}>
+              {proxFatura ? `Próxima fatura · vence ${dayMonth(iso(proxFatura.due))}` : `Próxima conta · vence ${dayMonth(iso(proxConta!.due))}`}
+            </div>
+            <div style={{ fontWeight: 800, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {proxFatura ? proxFatura.card.name : `${proxConta!.bill.emoji} ${proxConta!.bill.name}`}
+            </div>
+            <div className="pequeno num" style={{ fontWeight: 750, color: 'var(--tomate)' }}>
+              {proxFatura
+                ? <>Falta {money(proxFatura.falta)}{proxFatura.pago > 0 && <span className="leve" style={{ fontWeight: 500 }}> (já pago {money(proxFatura.pago)})</span>}</>
+                : money(+proxConta!.bill.amount)}
+            </div>
+          </div>
+          <button className="btn pequeno banana" onClick={() => ir('dinheiro', 'apagar')}>Pagar</button>
+        </div>
+      )}
 
       <div className="grade2">
         <button className="card-acao feira" style={ordem(4)} onClick={() => ir('lista')}>

@@ -60,7 +60,15 @@ export default function App() {
     window.addEventListener('hashchange', h)
     return () => window.removeEventListener('hashchange', h)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const ir = (a: Aba) => { if (a !== aba) { history.pushState(null, '', `#${a}`); mudar(a); window.scrollTo({ top: 0, behavior: 'instant' }) } }
+  const ir = (a: Aba, sub?: string) => {
+    const hash = sub ? `#${a}/${sub}` : `#${a}`
+    if (a !== aba || (sub && location.hash !== hash)) {
+      history.pushState(null, '', hash)
+      mudar(a)
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+  }
 
   if (!s.ready) return <div className="app" />
   if (!s.session) return <div className="app"><Login /><Toasts /></div>
