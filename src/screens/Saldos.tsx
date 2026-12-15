@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeftRight, FileSpreadsheet, Landmark, UtensilsCrossed, X } from 'lucide-react'
-import { accountBalance, alertaSaldoInsuficiente, contaPadrao, doQuem, ehContaEmpresa, faturasAPagar, saldoVale } from '../lib/finance'
-import { dayMonth, money, today } from '../lib/format'
+import { accountBalance, alertaSaldoInsuficiente, contaPadrao, doQuem, ehContaEmpresa, faturasAbertas, saldoVale } from '../lib/finance'
+import { dayMonth, iso, money, monthName, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import type { Account } from '../lib/types'
@@ -55,20 +55,36 @@ export function Saldos({ quem }: { quem: string }) {
   const saldosCasa = saldos.filter(x => !ehContaEmpresa(x.a.name))
   const saldosPJ = saldos.filter(x => ehContaEmpresa(x.a.name))
   const totalCasa = (saldosCasa.length ? saldosCasa : saldosPJ).reduce((t, x) => t + x.v, 0)
-  const faturas = faturasAPagar(cards, s.txs, s.cardPays, today())
+  // só a próxima fatura de cada cartão (a mais antiga ainda com valor em aberto), com mês e vencimento escritos
+  const proximas = faturasAbertas(cards, s.txs, s.cardPays, today()).filter((f, i, l) => l.findIndex(x => x.card.id === f.card.id) === i)
+  const faturas = proximas.reduce((t, f) => t + f.falta, 0)
+  const meses = [...new Set(proximas.map(f => f.month))]
+  const depoisDe = meses.length === 1 ? `Depois ${proximas.length > 1 ? 'das faturas' : 'da fatura'} de ${monthName(meses[0])}` : 'Depois das próximas faturas'
   const livre = totalCasa - (saldoVale(contas, s.txs, s.cardPays, s.transfers) ?? 0) - faturas // cartão alimentação não paga fatura
   const donos = [...s.members.map(m => m.user_id), null]
 
   return (
     <>
       {contas.length > 0 && (
-        <div className="grade2" style={{ marginTop: 18 }}>
+        <div className="grade2" style={{ marginTop: 18, ...(proximas.length ? {} : { gridTemplateColumns: '1fr' }) }}>
           <div className="bloco papel"><div className="pequeno" style={{ fontWeight: 700 }}>Nas contas</div><div className="cabe"><Cartaz value={totalCasa} size="m" /></div></div>
-          <div className={`bloco ${livre < 0 ? 'tomate' : 'folha'}`}>
-            <div className="pequeno" style={{ fontWeight: 700 }}>Livre depois das faturas</div>
-            <div className="cabe"><Cartaz value={livre} size="m" /></div>
-            {faturas > 0 && <div className="pequeno" style={{ opacity: 0.9 }}>faturas a pagar: {money(faturas)}</div>}
-          </div>
+          {proximas.length > 0 && (
+            <div className={`bloco ${livre < 0 ? 'tomate' : 'folha'}`}>
+              <div className="pequeno" style={{ fontWeight: 700 }}>{depoisDe}</div>
+              <div className="cabe"><Cartaz value={livre} size="m" /></div>
+            </div>
+          )}
+        </div>
+      )}
+      {contas.length > 0 && proximas.length > 0 && (
+        <div className="pequeno" style={{ margin: '8px 4px 0', lineHeight: 1.5 }}>
+          {livre < 0 ? 'Falta' : 'Sobra'} isso depois de pagar:{' '}
+          {proximas.map((f, i) => (
+            <span key={f.card.id} style={{ whiteSpace: 'nowrap' }}>
+              {i > 0 && ' · '}<b>{f.card.name}</b> <span className="num">{money(f.falta)}</span> ({iso(f.due) < today() ? 'venceu' : 'vence'} {dayMonth(iso(f.due))})
+            </span>
+          ))}
+          {iso(proximas[0].due) >= today() && '. As anteriores já estão pagas.'}
         </div>
       )}
 

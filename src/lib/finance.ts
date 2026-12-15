@@ -139,17 +139,6 @@ export function invoice(card: Card, month: string, txs: Tx[], pays: CardPayment[
   return { total, pago, falta: Math.max(0, Math.round((total - pago) * 100) / 100), pagos }
 }
 
-/** Faturas que ainda vão sair das contas: fechadas e a atual (parcelas futuras não entram) */
-export function faturasAPagar(cards: Card[], txs: Tx[], pays: CardPayment[], hoje: string) {
-  let soma = 0
-  for (const c of cards.filter(k => !k.archived)) {
-    const ate = invoiceMonth(hoje, c)
-    const meses = new Set(txs.filter(t => t.card_id === c.id && t.month <= ate).map(t => t.month))
-    for (const m of meses) soma += invoice(c, m, txs, pays).falta
-  }
-  return soma
-}
-
 /** Faturas com valor em aberto (fechadas e a atual), da que vence primeiro para a última */
 export function faturasAbertas(cards: Card[], txs: Tx[], pays: CardPayment[], hoje: string) {
   const opcoes: { card: Card; month: string; total: number; pago: number; falta: number; due: Date }[] = []
