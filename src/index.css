@@ -112,36 +112,25 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .page-inicio .card-financeiro {
   margin-top: 0;
   margin-bottom: clamp(6px, 1.2vh, 12px);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex-shrink: 1;
-  overflow: hidden;
+  flex-shrink: 0; /* o saldo nunca é cortado: quem encolhe é Feira/Tarefas */
 }
 .page-inicio .card-financeiro-topo {
   padding: clamp(14px, 1.8vh, 18px) 18px;
-  flex-shrink: 0;
 }
-.page-inicio .card-financeiro-contas {
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  max-height: clamp(130px, 31vh, 260px);
+/* contas numa linha só; com muitas, rola para o lado */
+.page-inicio .card-dinheiro-linhas {
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(124px, 1fr);
+  overflow-x: auto; scrollbar-width: none;
 }
-.card-financeiro-contas.rola { mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); }
-.page-inicio .card-financeiro-linha {
-  padding: clamp(8px, 1.2vh, 11px) 16px;
-  min-height: clamp(42px, 5.2vh, 52px);
-  flex-shrink: 0;
-}
-.page-inicio .card-financeiro-icone {
-  width: clamp(32px, 4.2vh, 38px);
-  height: clamp(32px, 4.2vh, 38px);
-}
+.page-inicio .card-dinheiro-linhas::-webkit-scrollbar { display: none; }
+.page-inicio .card-dinheiro-linhas.rola { mask-image: linear-gradient(to right, #000 82%, transparent); }
+.page-inicio .card-dinheiro-item { padding: clamp(6px, 1vh, 10px) 12px; gap: 1px; }
+.page-inicio .card-dinheiro-val { white-space: nowrap; }
 .page-inicio .grade2 {
   margin-top: 0;
   margin-bottom: clamp(6px, 1.2vh, 12px);
   gap: clamp(8px, 1.4vw, 12px);
-  flex-shrink: 0;
+  flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr);
 }
 .pj-faixa {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left;
@@ -153,18 +142,25 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   padding: 2px 7px; margin-right: 7px; vertical-align: 1px;
 }
 .vence-card {
+  display: flex; align-items: center; gap: 12px;
   background: var(--papel); border: 1px solid var(--linha); border-left: 5px solid var(--tomate);
-  padding: 8px 14px 4px; box-shadow: var(--sombra); margin-bottom: clamp(6px, 1.2vh, 12px); flex-shrink: 0;
+  padding: 8px 14px 2px; box-shadow: var(--sombra); margin-bottom: clamp(6px, 1.2vh, 12px); flex-shrink: 0;
 }
-.vence-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14.5px; }
-.vence-topo .link { min-height: 32px; font-weight: 700; color: var(--tinta-suave); }
-.vence-linha { display: flex; align-items: center; gap: 12px; padding: clamp(4px, 0.8vh, 8px) 0; border-top: 1px solid var(--linha); }
+.vence-card .link { min-height: 30px; font-weight: 700; color: var(--tinta-suave); }
 .vence-nome { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* tela baixa: só a conta mais urgente (o "ver todas" mostra o resto) */
-@media (max-height: 720px) { .vence-linha + .vence-linha, .page-inicio .card-dinheiro-linhas { display: none; } }
 .page-inicio .card-acao {
-  min-height: clamp(100px, 14vh, 138px);
-  padding: clamp(12px, 1.6vh, 16px) 16px;
+  min-height: 0;
+  max-height: 138px;
+  padding: clamp(10px, 1.6vh, 16px) 16px;
+}
+/* tela baixa: Feira e Tarefas ficam só com o número */
+/* tela baixa: textos de apoio somem e Feira/Tarefas viram uma linha ("Feira 6") */
+@media (max-height: 760px) {
+  .page-inicio .card-acao-desc, .page-inicio .card-acao-fundo-decor, .page-inicio .faixa-sub, .page-inicio .card-acao-icone { display: none; }
+  .page-inicio .card-acao { flex-direction: row; align-items: center; padding: 8px 16px; min-height: 48px; }
+  .page-inicio .card-acao-header { width: auto; }
+  .page-inicio .card-acao-corpo { margin: 0 0 0 auto; }
+  .page-inicio .card-acao-numero { font-size: 30px; }
 }
 .page-inicio .card-acao-numero {
   font-size: clamp(32px, 4.6vh, 44px);

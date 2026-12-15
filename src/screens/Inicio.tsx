@@ -86,7 +86,7 @@ export function Inicio({ ir }: { ir: Ir }) {
         </button>
 
         {contasQuadrinhos.length > 1 && (
-          <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: `repeat(${Math.min(3, contasQuadrinhos.length)}, 1fr)` }}>
+          <div className={`card-dinheiro-linhas ${contasQuadrinhos.length > 3 ? 'rola' : ''}`}>
             {contasQuadrinhos.map(a => {
               const v = accountBalance(a, s.txs, s.cardPays, s.transfers)
               return (
@@ -104,7 +104,7 @@ export function Inicio({ ir }: { ir: Ir }) {
         <button className="pj-faixa" style={ordem(1)} onClick={() => ir('dinheiro', 'saldos')}>
           <div style={{ minWidth: 0 }}>
             <div><span className="tag-pj">PJ</span><b style={{ fontSize: 14.5 }}>{contasPJ.map(a => a.name).join(' · ')}</b></div>
-            <div className="pequeno leve">separada dos gastos da casa</div>
+            <div className="pequeno leve faixa-sub">separada dos gastos da casa</div>
           </div>
           <span className="num valor entra" style={{ fontWeight: 800, fontSize: 16, whiteSpace: 'nowrap' }}>{money(saldoPJ)}</span>
         </button>
@@ -112,30 +112,23 @@ export function Inicio({ ir }: { ir: Ir }) {
 
       {pendentes.length > 0 && (
         <div className="vence-card" style={ordem(2)}>
-          <div className="vence-topo">
-            <b>Para pagar</b>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="pequeno num" style={{ fontWeight: 700, color: iso(pendentes[0].due) <= today() ? 'var(--tomate)' : 'var(--tinta-suave)' }}>
+              Para pagar · {quandoVence(pendentes[0].due)}
+            </div>
+            <div className="vence-nome">{pendentes[0].nome} · <span className="num">{money(pendentes[0].valor)}</span></div>
             <button className="link pequeno" onClick={() => ir('dinheiro', 'apagar')}>
-              {pendentes.length > 2 ? `ver todas (${pendentes.length})` : 'ver tudo'} ›
+              {pendentes.length > 1 ? `+${pendentes.length - 1} · ver todas` : 'ver contas e cartões'} ›
             </button>
           </div>
-          {pendentes.slice(0, 2).map(p => (
-            <div className="vence-linha" key={p.id}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="vence-nome">{p.nome}</div>
-                <div className="pequeno num" style={{ fontWeight: 700, color: iso(p.due) <= today() ? 'var(--tomate)' : 'var(--tinta-suave)' }}>
-                  {quandoVence(p.due)} · {money(p.valor)}
-                </div>
-              </div>
-              <button className="btn pequeno banana" onClick={p.pagar}>Pagar</button>
-            </div>
-          ))}
+          <button className="btn pequeno banana" onClick={pendentes[0].pagar}>Pagar</button>
         </div>
       )}
 
       <button className="pj-faixa" style={ordem(3)} onClick={() => ir('dinheiro', 'gastos')} aria-label={`Ver os gastos de ${monthName(mes)}`}>
         <div style={{ minWidth: 0 }}>
           <b style={{ fontSize: 14.5 }}>Gastos de {monthName(mes)}</b>
-          <div className="pequeno leve num">{gastos.cartao > 0 ? `${money(gastos.cartao)} no cartão` : 'por categoria'}</div>
+          <div className="pequeno leve num faixa-sub">{gastos.cartao > 0 ? `${money(gastos.cartao)} no cartão` : 'por categoria'}</div>
         </div>
         <span className="num" style={{ fontWeight: 800, fontSize: 16, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
           {money(gastos.total)} <ChevronRight size={18} aria-hidden />
