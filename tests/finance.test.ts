@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   alertaDestinoErrado, alertaDuplicataFatura, alertaDuplicataTx,
   alertaSaldoInsuficiente, billInstallment, billsFor, contaPadrao, contasDaPessoa, controleCartaoMes, ehContaEmpresa,
-  gastosAVistaDoMes, proximaFatura,
+  entrouNoMes, gastosAVistaDoMes, proximaFatura, saiuDoBolsoNoMes,
 } from '../src/lib/finance.ts'
 import type { Account, Bill, Card, CardPayment, Tx } from '../src/lib/types.ts'
 
@@ -67,5 +67,7 @@ const prox = proximaFatura(cartoes, txs, pays, '2026-12-05')
 assert.equal(prox?.month, '2026-12-01')
 assert.equal(prox?.falta, 110.26)
 assert.equal(gastosAVistaDoMes('2026-12-01', txs), 0)
+assert.equal(saiuDoBolsoNoMes('2026-11-01', txs, pays), 225)
+assert.equal(entrouNoMes('2026-11-01', txs), 0)
 
 console.log('ok: travas financeiras validadas')

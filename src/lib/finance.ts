@@ -192,6 +192,26 @@ export function gastosAVistaDoMes(month: string, txs: Tx[]) {
     .reduce((a, t) => a + +t.amount, 0)
 }
 
+/** Dinheiro que realmente saiu das contas no mês pela data real (à vista + pagamentos de fatura) */
+export function saiuDoBolsoNoMes(month: string, txs: Tx[], pays: CardPayment[]) {
+  const ym = month.slice(0, 7)
+  const avista = txs
+    .filter(t => t.occurred_on.slice(0, 7) === ym && t.kind === 'out' && t.method !== 'credito')
+    .reduce((a, t) => a + +t.amount, 0)
+  const faturasPagas = pays
+    .filter(p => p.paid_on.slice(0, 7) === ym)
+    .reduce((a, p) => a + +p.amount, 0)
+  return Math.round((avista + faturasPagas) * 100) / 100
+}
+
+/** Entradas reais ocorridas dentro do mês */
+export function entrouNoMes(month: string, txs: Tx[]) {
+  const ym = month.slice(0, 7)
+  return txs
+    .filter(t => t.occurred_on.slice(0, 7) === ym && t.kind === 'in')
+    .reduce((a, t) => a + +t.amount, 0)
+}
+
 export const ehContaEmpresa = (name: string) => /\b(pj|empresa|mei|cnpj|empresarial)\b/.test(norm(name))
 
 /** Contas bancárias (não alimentação) ativas pertencentes a uma pessoa */
