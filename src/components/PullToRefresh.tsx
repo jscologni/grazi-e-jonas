@@ -82,7 +82,6 @@ export function PullToRefresh({ children, onRefresh, aba }: PullToRefreshProps) 
     refreshingRef.current = refreshing
   }, [pullY, refreshing])
 
-  const isInicio = aba === 'inicio'
 
   useEffect(() => {
     let startY = 0
@@ -244,7 +243,7 @@ export function PullToRefresh({ children, onRefresh, aba }: PullToRefreshProps) 
   const alturaAtual = refreshing ? ABERTO : pullY
 
   return (
-    <div className={`ptr-wrapper ${isInicio ? 'ptr-wrapper-inicio' : ''}`}>
+    <div className="ptr-wrapper">
       {/* Área expansível no topo do conteúdo (em fluxo natural, nunca sai da tela) */}
       <div
         className="ptr-head"
@@ -265,7 +264,7 @@ export function PullToRefresh({ children, onRefresh, aba }: PullToRefreshProps) 
       </div>
 
       {/* Conteúdo da página */}
-      <div className={isInicio ? 'ptr-content-inicio' : 'ptr-content-padrao'}>
+      <div className="ptr-content-padrao">
         {children}
       </div>
     </div>

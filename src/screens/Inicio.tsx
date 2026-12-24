@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bell, ChevronRight, ShoppingBasket } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import { avisoTeste, desligarAvisos, estadoAvisos, ligarAvisos, type Estado } from '../lib/avisos'
 import { accountBalance, billsFor, ehContaEmpresa, faturasAbertas, umaPorCompra, type BillState } from '../lib/finance'
 import { dayMonth, firstName, iso, money, monthOf, today } from '../lib/format'
@@ -11,7 +11,7 @@ import { LinhaTx, PagarConta, PagarFatura } from './Dinheiro'
 import { Escolher, NovaSenha } from './Entrar'
 import { Lancar } from './Lancar'
 
-type Ir = (aba: 'lista' | 'gastos' | 'contas', sub?: string) => void
+type Ir = (aba: 'gastos' | 'contas', sub?: string) => void
 
 /** Cartão alimentação: pelo tipo da conta ou, nas antigas, pelo nome */
 const ehVale = (a: { kind?: string; name: string }) =>
@@ -39,7 +39,6 @@ export function Inicio({ ir }: { ir: Ir }) {
   useEffect(() => { jaEntrou = true }, [])
   const ordem = (i: number) => ({ ['--i' as string]: i })
   const mes = monthOf(today())
-  const faltam = s.items.filter(i => !i.checked)
   const ultimos = umaPorCompra(s.txs.filter(t => t.occurred_on <= today()))
     .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at)).slice(0, 4)
   const [editar, setEditar] = useState<Tx | null>(null)
@@ -48,95 +47,61 @@ export function Inicio({ ir }: { ir: Ir }) {
   const contasPJ = bancos.filter(a => ehContaEmpresa(a.name))
   // o número grande é o mesmo de Dinheiro: contas da casa, sem PJ e sem cartão alimentação
   const saldoCasa = bancos.filter(a => !ehContaEmpresa(a.name) && !ehVale(a)).reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
-  const contasQuadrinhos = bancos
-    .filter(a => !ehContaEmpresa(a.name))
-    .sort((a, b) => Number(ehVale(a)) - Number(ehVale(b)) || a.name.localeCompare(b.name))
   const saldoPJ = contasPJ.reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
 
   // tudo o que falta pagar (faturas abertas e contas do mês), do vencimento mais próximo para o mais longe
   const pendentes = [
     ...faturasAbertas(s.cards, s.txs, s.cardPays, today()).map(f => ({
-      id: `${f.card.id}-${f.month}`, due: f.due, nome: `💳 ${f.card.name}`, valor: f.falta, pagar: () => setPagarFatura({ card: f.card, month: f.month }),
+      id: `${f.card.id}-${f.month}`, due: f.due, emoji: '💳', nome: `Fatura ${f.card.name}`, valor: f.falta, pagar: () => setPagarFatura({ card: f.card, month: f.month }),
     })),
     ...billsFor(mes, s.bills, s.txs).filter(e => !e.paid).map(e => ({
-      id: e.bill.id, due: e.due, nome: `${e.bill.emoji} ${e.bill.name}`, valor: +e.bill.amount, pagar: () => setPagarConta(e),
+      id: e.bill.id, due: e.due, emoji: e.bill.emoji, nome: e.bill.name, valor: +e.bill.amount, pagar: () => setPagarConta(e),
     })),
   ].sort((a, b) => a.due.getTime() - b.due.getTime())
+  const falta = pendentes.reduce((t, p) => t + p.valor, 0)
+  const prox = pendentes[0]
 
   return (
-    <div className={`page page-inicio ${cascata ? 'cascata' : ''}`}>
-      <div className="topo" style={{ alignItems: 'center' }}>
-        <div>
-          <p className="leve" style={{ margin: 0, fontWeight: 600 }}>{saudacao()},</p>
-          <h1 className="titulo">{firstName(s.me?.name ?? '')}</h1>
-        </div>
-        <button onClick={() => setAjustes(true)} aria-label="Ajustes da casa" style={{ display: 'flex', gap: 2, minHeight: 48, alignItems: 'center' }}>
-          <Adesivo fruit={s.me?.fruit} size={42} />
-          {outro && <span style={{ marginLeft: -10 }}><Adesivo fruit={outro.fruit} size={42} /></span>}
+    <div className={`page ${cascata ? 'cascata' : ''}`}>
+      <div className="topo" style={{ alignItems: 'center', marginBottom: 0 }}>
+        <h1 style={{ margin: 0, fontSize: 17, fontWeight: 500 }}>{saudacao()}, {firstName(s.me?.name ?? '')}</h1>
+        <button onClick={() => setAjustes(true)} aria-label="Ajustes da casa" style={{ display: 'flex', minHeight: 48, alignItems: 'center' }}>
+          <Adesivo fruit={s.me?.fruit} size={24} />{outro && <Adesivo fruit={outro.fruit} size={24} />}
         </button>
       </div>
 
-      <div className="card-financeiro" style={ordem(0)}>
-        <button onClick={() => ir('contas', 'saldos')} className="card-financeiro-topo" aria-label="Ver os saldos das contas">
-          <div className="card-financeiro-rotulo">
-            <span>Dinheiro nas contas</span>
-            <ChevronRight size={18} className="card-financeiro-brilho" aria-hidden />
-          </div>
-          <div className="card-financeiro-valor cabe">
-            <Cartaz value={saldoCasa} size="xg" contar="saldo" />
-          </div>
+      <div className="heroi" style={ordem(0)}>
+        <button onClick={() => ir('contas', 'saldos')} style={{ display: 'block', width: '100%', textAlign: 'left' }} aria-label="Ver os saldos das contas">
+          <span className="leve">Dinheiro nas contas</span>
+          <div className="cabe"><Cartaz value={saldoCasa} size="g" contar="saldo" /></div>
         </button>
-
-        {contasQuadrinhos.length > 1 && (
-          <div className={`card-dinheiro-linhas ${contasQuadrinhos.length > 3 ? 'rola' : ''}`}>
-            {contasQuadrinhos.map(a => {
-              const v = accountBalance(a, s.txs, s.cardPays, s.transfers)
-              return (
-                <button key={a.id} className="card-dinheiro-item" style={{ textAlign: 'left', minWidth: 0 }} onClick={() => ir('gastos', a.id)}>
-                  <span className="card-dinheiro-rotulo" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
-                  <b className={`card-dinheiro-val ${v < 0 ? 'sai' : v > 0 ? 'entra' : ''}`} style={{ fontSize: 15 }}>{money(v)}</b>
-                </button>
-              )
-            })}
-          </div>
-        )}
+        {contasPJ.length > 0 && <button className="sub" onClick={() => ir('contas', 'saldos')}>PJ, à parte: {money(saldoPJ)}</button>}
+        <button className="sub" onClick={() => ir('contas')}>{falta > 0 ? `Falta pagar ${money(falta)}` : 'Nada para pagar agora ✓'}</button>
       </div>
 
-      {contasPJ.length > 0 && (
-        <button className="pj-faixa" style={ordem(1)} onClick={() => ir('contas', 'saldos')}>
-          <div style={{ minWidth: 0 }}>
-            <div><span className="tag-pj">PJ</span><b style={{ fontSize: 14.5 }}>{contasPJ.map(a => a.name).join(' · ')}</b></div>
-            <div className="pequeno leve faixa-sub">separada dos gastos da casa</div>
+      {prox && (
+        <section style={ordem(1)}>
+          <div className="secao" style={{ marginBottom: 0 }}>
+            <h2 className="dia">Próxima conta</h2>
+            {pendentes.length > 1 && <button className="link pequeno leve" onClick={() => ir('contas')}>ver as {pendentes.length}</button>}
           </div>
-          <span className="num valor entra" style={{ fontWeight: 800, fontSize: 16, whiteSpace: 'nowrap' }}>{money(saldoPJ)}</span>
-        </button>
-      )}
-
-      {pendentes.length > 0 && (
-        <div className="vence-card" style={ordem(2)}>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div className="pequeno num" style={{ fontWeight: 700, color: iso(pendentes[0].due) <= today() ? 'var(--tomate)' : 'var(--tinta-suave)' }}>
-              Para pagar · {quandoVence(pendentes[0].due)}
+          <div className="linha" style={{ borderTop: 0 }}>
+            <span style={{ fontSize: 24, width: 30, textAlign: 'center' }} aria-hidden>{prox.emoji}</span>
+            <div className="meio">
+              <div className="nome">{prox.nome}</div>
+              <div className="info" style={iso(prox.due) <= today() ? { color: 'var(--tomate)' } : undefined}>{quandoVence(prox.due)}</div>
             </div>
-            <div className="vence-nome">{pendentes[0].nome} · <span className="num">{money(pendentes[0].valor)}</span></div>
-            <button className="link pequeno" onClick={() => ir('contas')}>
-              {pendentes.length > 1 ? `+${pendentes.length - 1} · ver todas` : 'ver contas e cartões'} ›
-            </button>
+            <span className="valor">{money(prox.valor)}</span>
+            <button className="acao" onClick={prox.pagar} aria-label={`Pagar ${prox.nome}`}>Pagar</button>
           </div>
-          <button className="btn pequeno banana" onClick={pendentes[0].pagar}>Pagar</button>
-        </div>
+        </section>
       )}
-
-      <button className="pj-faixa feira" style={ordem(3)} onClick={() => ir('lista')}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><ShoppingBasket size={20} /> <b>Feira</b></span>
-        <span className="num" style={{ fontWeight: 750 }}>{faltam.length === 1 ? '1 item na lista' : `${faltam.length} itens na lista`} ›</span>
-      </button>
 
       {ultimos.length > 0 && (
-        <section className="ultimos" style={ordem(4)}>
-          <div className="secao" style={{ margin: '4px 4px 6px' }}>
-            <h2 className="subtitulo" style={{ fontSize: 17 }}>Últimos lançamentos</h2>
-            <button className="link pequeno" onClick={() => ir('gastos')}>ver todos ›</button>
+        <section style={ordem(2)}>
+          <div className="secao" style={{ marginBottom: 0 }}>
+            <h2 className="dia">Últimos lançamentos</h2>
+            <button className="link pequeno leve" onClick={() => ir('gastos')}>ver todos</button>
           </div>
           <div className="folha-lista">{ultimos.map(t => <LinhaTx key={t.id} t={t} onClick={() => setEditar(t)} />)}</div>
         </section>
@@ -198,14 +163,14 @@ function Ajustes({ open, onClose }: { open: boolean; onClose: () => void }) {
       <AvisosCelular aberto={open} />
 
       <h3 style={{ margin: '28px 0 6px' }}>A casa</h3>
-      <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>
+      <div className="folha-lista">
         {s.members.map(m => (
           <div className="linha" key={m.user_id}><Adesivo fruit={m.fruit} size={30} /><div className="meio"><div className="nome">{m.name}</div><div className="info">desde {dayMonth(m.created_at)}</div></div></div>
         ))}
       </div>
       {s.members.length < 2 && <p className="pequeno leve">Mande o código para a outra pessoa entrar na casa.</p>}
       <div className="bloco banana" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div style={{ flex: 1 }}><div className="pequeno" style={{ fontWeight: 700 }}>Código da casa</div>
+        <div style={{ flex: 1 }}><div className="pequeno" style={{ fontWeight: 600 }}>Código da casa</div>
           <div className="grande" style={{ letterSpacing: '0.12em' }}>{s.household?.invite_code}</div></div>
         <button className="btn pequeno" onClick={compartilhar}>Enviar convite</button>
       </div>
@@ -254,7 +219,7 @@ function AvisosCelular({ aberto }: { aberto: boolean }) {
   }
   if (!estado) return null
   return (
-    <div className="bloco papel" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>
+    <div className="bloco papel">
       <p style={{ margin: '0 0 12px' }}>
         Todo dia às 8h, se alguma conta fixa ou fatura vencer em até 3 dias, chega um aviso neste celular.
       </p>

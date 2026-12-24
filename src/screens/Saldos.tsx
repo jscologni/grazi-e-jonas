@@ -65,22 +65,17 @@ export function Saldos({ quem, ir }: { quem: string; ir: (aba: 'gastos', sub: st
   return (
     <>
       {contas.length > 0 && (
-        <div className="grade2" style={{ marginTop: 18, ...(cards.length ? {} : { gridTemplateColumns: '1fr' }) }}>
-          <div className="bloco papel"><div className="pequeno" style={{ fontWeight: 700 }}>Nas contas</div><div className="cabe"><Cartaz value={totalCasa} size="m" /></div></div>
-          {cards.length > 0 && (
-            <div className={`bloco ${faltaMes > 0 ? 'tomate' : 'folha'}`}>
-              <div className="pequeno" style={{ fontWeight: 700 }}>{faltaMes > 0 ? `Fatura de ${monthName(mes)}` : `Fatura de ${monthName(mes)} paga ✓`}</div>
-              <div className="cabe"><Cartaz value={faltaMes} size="m" /></div>
-              <div className="pequeno" style={{ opacity: 0.9 }}>Próxima, de {monthName(proximoMes).split(' de ')[0]}: {money(faltaProximo)}</div>
-            </div>
-          )}
+        <div className="heroi">
+          <span className="leve">Nas contas</span>
+          <div className="cabe"><Cartaz value={totalCasa} size="g" /></div>
+          {cards.length > 0 && <span className="sub">{faltaMes > 0 ? `Fatura de ${monthName(mes)}: ${money(faltaMes)}` : `Fatura de ${monthName(mes)} paga ✓`} · próxima: {money(faltaProximo)}</span>}
         </div>
       )}
 
       <div className="secao"><h2 className="subtitulo">Contas</h2>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn pequeno fantasma" onClick={() => setExtrato({ conta: null })}><FileSpreadsheet size={16} /> Extrato</button>
-          <button className="btn pequeno banana" onClick={() => setEditar('nova')}>+ Conta</button>
+          <button className="acao" onClick={() => setExtrato({ conta: null })}>Importar extrato</button>
+          <button className="acao" onClick={() => setEditar('nova')}>+ Conta</button>
         </div></div>
 
       {contas.length === 0 && (
@@ -142,7 +137,7 @@ function LinhaConta({ a, v, ver, editar }: { a: Account; v: number; ver: () => v
         <span className="meio"><span className="nome" style={{ display: 'block' }}>{a.name}</span><span className="info" style={{ display: 'block' }}>ver lançamentos ›</span></span>
         <span className={`valor ${v < 0 ? '' : 'entra'}`} style={v < 0 ? { color: 'var(--tomate)' } : undefined}>{money(v)}</span>
       </button>
-      <button className="fechar" onClick={editar} aria-label={`Editar ${a.name}`}><Pencil size={17} /></button>
+      <button className="icone leve" onClick={editar} aria-label={`Editar ${a.name}`}><Pencil size={17} /></button>
     </div>
   )
 }

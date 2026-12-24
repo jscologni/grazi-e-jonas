@@ -163,7 +163,7 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
           <button aria-pressed={kind === 'in'} onClick={() => { setKind('in'); setCat(null); if (contasDaPessoa(s.accounts, quem).length > 1) setConta(null) }}>Ganhei</button>
         </div>
       )}
-      {emAndamento && <p className="pequeno leve" style={{ margin: '10px 0 -6px', textAlign: 'center', fontWeight: 700 }}>Valor de cada parcela</p>}
+      {emAndamento && <p className="pequeno leve" style={{ margin: '10px 0 -6px', textAlign: 'center', fontWeight: 600 }}>Valor de cada parcela</p>}
       <div className={`visor ${kind === 'in' ? 'entra' : 'sai'} cabe`}><Cartaz value={c.value} size="g" /></div>
       <Teclado onKey={c.press} />
 
@@ -191,7 +191,7 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
 
       {kind === 'out' && metodo === 'credito' && (
         <div className="detalhes-pag" style={{ marginTop: 10 }}>
-          {!cards.length && <p className="pequeno" style={{ margin: 0, color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Contas › Para pagar › + Cartão.</p>}
+          {!cards.length && <p className="pequeno" style={{ margin: 0, color: 'var(--tomate)', fontWeight: 600 }}>Cadastre um cartão em Contas › Para pagar › + Cartão.</p>}
           {cards.length > 1 && (
             <div className="chips" style={{ marginBottom: 10 }}>
               {cards.map(k => <button key={k.id} className="chip" aria-pressed={cartao === k.id} disabled={parcelado} onClick={() => setCartao(k.id)}>💳 {k.name}</button>)}
@@ -216,13 +216,13 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
               )}
               {antiga && (
                 <>
-                  <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>Quantas já foram pagas</div>
+                  <div className="pequeno" style={{ fontWeight: 600, marginTop: 12 }}>Quantas já foram pagas</div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
                     <button className="fechar" onClick={() => setPagas(Math.max(1, jaPagas - 1))} aria-label="Menos parcelas pagas">−</button>
                     <b className="num" style={{ minWidth: 64, textAlign: 'center' }}>{jaPagas}</b>
                     <button className="fechar" onClick={() => setPagas(Math.min(parcelas - 1, jaPagas + 1))} aria-label="Mais parcelas pagas">+</button>
                   </div>
-                  <div className="pequeno" style={{ fontWeight: 700, marginTop: 12 }}>A próxima parcela vence na fatura de</div>
+                  <div className="pequeno" style={{ fontWeight: 600, marginTop: 12 }}>A próxima parcela vence na fatura de</div>
                   <div className="chips" style={{ marginTop: 6 }}>
                     {proximas.map(m => <button key={m} className="chip" aria-pressed={mesInicial === m} onClick={() => setPrimeira(m)}>{monthShort(m)}</button>)}
                   </div>

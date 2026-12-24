@@ -32,7 +32,6 @@ export default function App() {
   const [aba, setAba] = useState<Aba>(lerAba)
   const [mes, setMes] = useState(() => monthOf(today()))
   const [lancar, setLancar] = useState(false)
-  const [fabVisivel, setFabVisivel] = useState(true)
   const [dir, setDir] = useState(0)
   const abaAtual = useRef(aba)
   const mudar = (nova: Aba) => {
@@ -47,16 +46,6 @@ export default function App() {
     if (!navigator.onLine) { toast('Sem internet. Não deu para atualizar agora.', 'erro'); throw new Error('sem internet') }
     try { await reload() } catch (e) { toast(say(e), 'erro'); throw e }
   }, [reload, toast])
-  useEffect(() => {
-    let ultimo = window.scrollY
-    const rolar = () => {
-      const y = window.scrollY
-      if (Math.abs(y - ultimo) > 8) { setFabVisivel(y < ultimo || y < 80); ultimo = y }
-    }
-    window.addEventListener('scroll', rolar, { passive: true })
-    return () => window.removeEventListener('scroll', rolar)
-  }, [])
-
   useEffect(() => {
     const h = () => mudar(lerAba())
     window.addEventListener('hashchange', h)
@@ -113,12 +102,9 @@ export default function App() {
         </AnimatePresence>
       </PullToRefresh>
 
-      {aba !== 'lista' && (
-        <button className={`fab ${fabVisivel ? '' : 'escondido'}`} onClick={() => setLancar(true)}><span className="mais" aria-hidden>+</span> Lançar</button>
-      )}
       <Lancar open={lancar} onClose={() => setLancar(false)} />
 
-      <Menu aba={aba} ir={ir} contador={faltam} />
+      <Menu aba={aba} ir={ir} contador={faltam} lancar={() => setLancar(true)} />
       <Toasts />
     </div>
     </MotionConfig>

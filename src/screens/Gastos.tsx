@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeftRight } from 'lucide-react'
+import { ArrowLeftRight, Search, SlidersHorizontal, X } from 'lucide-react'
 import { doQuem, ehContaEmpresa, ehGastoDoMes, entrouNoMes, gastosDoMes, lancamentosDoMes, umaPorCompra } from '../lib/finance'
 import { dayMonth, monthName, monthShort, money, norm, today } from '../lib/format'
 import { useStore } from '../lib/store'
 import type { CardPayment, Transfer, Tx } from '../lib/types'
-import { Adesivo, MesNav } from '../ui'
+import { Adesivo, Cartaz, MesNav } from '../ui'
 import { LinhaTx } from './Dinheiro'
 import { Lancar } from './Lancar'
 
@@ -26,6 +26,7 @@ export function Gastos({ month, setMonth }: { month: string; setMonth: (m: strin
   const [categoria, setCategoria] = useState<string | null>(null)
   const [porCategoria, setPorCategoria] = useState(false)
   const [busca, setBusca] = useState('')
+  const [painel, setPainel] = useState<'busca' | 'filtros' | null>(null)
   const [aberto, setAberto] = useState<Tx | null>(null)
   const q = norm(busca)
   const ym = month.slice(0, 7)
@@ -90,51 +91,69 @@ export function Gastos({ month, setMonth }: { month: string; setMonth: (m: strin
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [d.txs, month])
   const saiu = gastosDoMes(month, d.txs).total
+  const entrou = entrouNoMes(month, d.txs)
+  // o número grande acompanha o filtro
+  const total = categoria ? lista.reduce((a, m) => a + m.valor, 0) : tipo === 'entrou' ? entrou : saiu
   const nomeDia = (dia: string) => dia === 'antes' ? `Comprado antes, na fatura de ${monthName(month)}`
     : dia === today() ? 'Hoje' : dia.slice(0, 4) === today().slice(0, 4) ? dayMonth(dia) : `${dayMonth(dia)} ${dia.slice(0, 4)}`
 
+  const nomeQuem = quem === 'pj' ? 'PJ' : s.memberName(quem)
+  const filtros = [
+    quem !== 'todos' && nomeQuem, onde && (cartao?.name ?? conta(onde)),
+    tipo && (tipo === 'saiu' ? 'só o que saiu' : 'só o que entrou'), categoria && nomeCat(categoria),
+  ].filter(Boolean).join(' · ')
+  const limpar = () => { setQuem('todos'); setOnde(''); setTipo(null); setCategoria(null) }
+  const abrir = (p: 'busca' | 'filtros') => { setPainel(a => a === p ? null : p); setBusca('') }
   const escolherQuem = (v: string) => { setQuem(v); setOnde(''); setCategoria(null) }
   const verCategorias = porCategoria && !categoria && !q
 
   return (
     <div className="page">
-      <div className="topo" style={{ alignItems: 'center' }}>
-        <h1 className="titulo">Gastos</h1>
-        {!q && <MesNav month={month} onChange={setMonth} />}
+      <div className="topo" style={{ alignItems: 'center', marginBottom: 0 }}>
+        {q ? <h1 className="titulo">Busca</h1> : <MesNav titulo month={month} onChange={setMonth} />}
+        <div style={{ display: 'flex', marginRight: -10 }}>
+          <button type="button" className="icone" aria-expanded={painel === 'busca'} onClick={() => abrir('busca')} aria-label="Buscar"><Search size={22} /></button>
+          <button type="button" className={`icone ${filtros ? 'ativo' : ''}`} aria-expanded={painel === 'filtros'} onClick={() => abrir('filtros')} aria-label="Filtrar"><SlidersHorizontal size={22} /></button>
+        </div>
       </div>
 
-      <input className="entrada" type="search" value={busca} onChange={e => setBusca(e.target.value)} enterKeyHint="search"
-        placeholder="Buscar em todos os meses" aria-label="Buscar lançamentos em todos os meses" />
-
-      <div className="segmento" style={{ margin: '10px 0' }} role="group" aria-label="De quem ver">
-        <button type="button" aria-pressed={quem === 'todos'} onClick={() => escolherQuem('todos')}>Todos</button>
-        {s.members.map(m => (
-          <button key={m.user_id} type="button" aria-pressed={quem === m.user_id} onClick={() => escolherQuem(m.user_id)}><Adesivo fruit={m.fruit} size={20} /> {m.name}</button>
-        ))}
-        {temPJ && <button type="button" aria-pressed={quem === 'pj'} onClick={() => escolherQuem('pj')}>PJ</button>}
-      </div>
-
-      <div className="lado">
-        <select className="entrada" style={{ minWidth: 0 }} value={onde} onChange={e => { setOnde(e.target.value); setCategoria(null); setTipo(null) }} aria-label="Conta ou cartão">
-          <option value="">Todas as contas</option>
-          <optgroup label="Contas">{d.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>
-          <optgroup label="Cartões">{d.cards.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}</optgroup>
-        </select>
-        {!q && (categoria
-          ? <button type="button" className="btn tomate" style={{ flex: 'none' }} onClick={() => setCategoria(null)} aria-label={`Tirar o filtro ${nomeCat(categoria)}`}>{nomeCat(categoria)} ✕</button>
-          : <button type="button" className="btn fantasma" style={{ flex: 'none' }} onClick={() => { setPorCategoria(v => !v); setTipo(null) }}>{porCategoria ? 'Ver a lista' : 'Por categoria'}</button>)}
-      </div>
+      {painel === 'busca' && (
+        <input className="entrada" type="search" autoFocus value={busca} onChange={e => setBusca(e.target.value)} enterKeyHint="search" style={{ marginTop: 8 }}
+          placeholder="Nome ou valor, em todos os meses" aria-label="Buscar lançamentos em todos os meses" />
+      )}
+      {painel === 'filtros' && (
+        <div className="filtros">
+          <div className="chips" role="group" aria-label="De quem ver">
+            <button type="button" className="chip" aria-pressed={quem === 'todos'} onClick={() => escolherQuem('todos')}>Todos</button>
+            {s.members.map(m => <button key={m.user_id} type="button" className="chip" aria-pressed={quem === m.user_id} onClick={() => escolherQuem(m.user_id)}>{m.name}</button>)}
+            {temPJ && <button type="button" className="chip" aria-pressed={quem === 'pj'} onClick={() => escolherQuem('pj')}>PJ</button>}
+          </div>
+          <select className="entrada" style={{ background: 'var(--papel)' }} value={onde} onChange={e => { setOnde(e.target.value); setCategoria(null); setTipo(null) }} aria-label="Conta ou cartão">
+            <option value="">Todas as contas e cartões</option>
+            <optgroup label="Contas">{d.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>
+            <optgroup label="Cartões">{d.cards.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}</optgroup>
+          </select>
+          {!cartao && (
+            <div className="chips" role="group" aria-label="Entradas ou saídas">
+              {([[null, 'Tudo'], ['saiu', 'Saiu'], ['entrou', 'Entrou']] as const).map(([id, nome]) => (
+                <button key={nome} type="button" className="chip" aria-pressed={tipo === id} onClick={() => { setTipo(id); setCategoria(null); setPorCategoria(false) }}>{nome}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {filtros && (
+        <button type="button" className="acao" style={{ display: 'flex', alignItems: 'center', gap: 6, textAlign: 'left' }} onClick={limpar} aria-label={`Tirar os filtros: ${filtros}`}>{filtros} <X size={16} /></button>
+      )}
 
       {!q && (
-        <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: cartao ? '1fr' : '1fr 1fr', border: '1px solid var(--linha)', margin: '10px 0 18px' }}>
-          {([...(cartao ? [] : [['entrou', 'Entrou', entrouNoMes(month, d.txs), 'entra']]),
-            ['saiu', cartao ? `Fatura de ${monthName(month)}` : 'Saiu', saiu, 'sai']] as ['entrou' | 'saiu', string, number, string][]).map(([id, nome, v, cor]) => (
-            <button key={id} type="button" className="card-dinheiro-item filtro" aria-pressed={tipo === id}
-              onClick={() => { setTipo(t => t === id ? null : id); setCategoria(null); setPorCategoria(false) }}>
-              <span className="card-dinheiro-rotulo">{nome}{tipo === id ? ' · só isto ✕' : ''}</span>
-              <b className={`card-dinheiro-val ${cor}`}>{money(v)}</b>
-            </button>
-          ))}
+        <div className="heroi" style={filtros ? { marginTop: 4 } : undefined}>
+          <span className="leve">{categoria ? `Gasto em ${cat(categoria)?.name ?? 'Sem categoria'}` : tipo === 'entrou' ? 'Entrou' : cartao ? `Fatura de ${monthName(month)}` : onde ? 'Saiu desta conta' : quem === 'todos' ? 'Vocês gastaram' : `${nomeQuem} gastou`}</span>
+          <div className="cabe"><Cartaz value={total} size="g" /></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <span className="sub" style={{ lineHeight: '28px' }}>{cartao || categoria ? '' : tipo === 'entrou' ? `Saiu ${money(saiu)}` : `Entrou ${money(entrou)}`}</span>
+            {categorias.length > 0 && <button type="button" className="acao" onClick={() => { setPorCategoria(!verCategorias); setCategoria(null); setTipo(null) }}>{verCategorias ? 'Ver a lista' : 'Por categoria'}</button>}
+          </div>
         </div>
       )}
 
@@ -146,7 +165,7 @@ export function Gastos({ month, setMonth }: { month: string; setMonth: (m: strin
 
       {verCategorias ? (
         categorias.length ? (
-          <div className="bloco papel" style={{ padding: 8 }}>
+          <div>
             {categorias.map(([id, v]) => (
               <button key={id} type="button" onClick={() => setCategoria(id)} className="linha-categoria-filtro">
                 <div className="linha-cat-topo">
@@ -165,7 +184,7 @@ export function Gastos({ month, setMonth }: { month: string; setMonth: (m: strin
         </div>
       ) : porDia.map(([dia, itens]) => (
         <section key={dia} style={{ marginBottom: 14 }}>
-          <h2 className="pequeno" style={{ fontWeight: 750, margin: '0 4px 6px' }}>{nomeDia(dia)}</h2>
+          <h2 className="dia">{nomeDia(dia)}</h2>
           <div className="folha-lista">
             {itens.map(m => 'tx' in m
               ? <LinhaTx key={m.id} t={m.tx} onClick={() => setAberto(m.tx)} />

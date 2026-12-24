@@ -222,7 +222,7 @@ export function ImportarExtrato({ open, onClose, contaInicial = null }: { open: 
       ) : (
         <>
           <div className="bloco folha" style={{ padding: 16 }}>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>{linhas.length} {linhas.length === 1 ? 'movimento' : 'movimentos'} de {conta?.name}</div>
+            <div style={{ fontWeight: 700, fontSize: 18 }}>{linhas.length} {linhas.length === 1 ? 'movimento' : 'movimentos'} de {conta?.name}</div>
             <div className="pequeno" style={{ opacity: 0.9 }}>Desmarcado não vira lançamento, mas o saldo continua certo.</div>
           </div>
 
@@ -244,11 +244,11 @@ export function ImportarExtrato({ open, onClose, contaInicial = null }: { open: 
           </label>
 
           <div className="bloco banana cabe" style={{ marginTop: 14, padding: 16 }}>
-            <div className="pequeno" style={{ fontWeight: 700 }}>Saldo inicial em {dayMonth(inicio)}</div>
+            <div className="pequeno" style={{ fontWeight: 600 }}>Saldo inicial em {dayMonth(inicio)}</div>
             {inicial != null ? <Cartaz value={inicial} size="m" /> : <div className="pequeno">Digite o saldo do banco para calcular.</div>}
           </div>
 
-          <div className="folha-lista" style={{ marginTop: 14, boxShadow: 'none', border: '1px solid var(--linha)' }}>
+          <div className="folha-lista" style={{ marginTop: 14,  }}>
             {linhas.map(l => (
               <label className="linha" key={l.mov.id} style={{ cursor: l.bloqueado ? 'default' : 'pointer', minHeight: 54 }}>
                 <input type="checkbox" disabled={l.bloqueado} checked={marcado(l)} onChange={e => setTroca(t => ({ ...t, [l.mov.id]: e.target.checked }))} style={{ width: 22, height: 22, flex: 'none' }} />

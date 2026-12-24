@@ -103,7 +103,7 @@ export function Login() {
                   value={senha} onChange={e => setSenha(e.target.value)} />
               </label>
             )}
-            {erro && <p role="alert" style={{ color: 'var(--tomate)', fontWeight: 700 }}>{erro}</p>}
+            {erro && <p role="alert" style={{ color: 'var(--tomate)', fontWeight: 600 }}>{erro}</p>}
             <button className="btn tomate cheio" style={{ marginTop: 18 }} disabled={busy}>
               {busy ? 'Enviando…' : modo === 'link' ? 'Receber link de entrada' : modo === 'senha' ? 'Entrar' : modo === 'esqueci' ? 'Mandar link para criar senha' : 'Criar conta'}
             </button>
@@ -170,7 +170,7 @@ export function Casa() {
           <label className="campo">
             <span>Código da casa</span>
             <input className="entrada" required value={codigo} maxLength={8} autoCapitalize="characters"
-              style={{ textTransform: 'uppercase', letterSpacing: '0.3em', fontWeight: 800 }}
+              style={{ textTransform: 'uppercase', letterSpacing: '0.3em', fontWeight: 700 }}
               onChange={e => setCodigo(e.target.value)} placeholder="K7Q2ZP9M" />
           </label>
         )}
@@ -182,7 +182,7 @@ export function Casa() {
           <span>Escolha seu adesivo</span>
           <Escolher value={fruta} onChange={setFruta} />
         </div>
-        {erro && <p role="alert" style={{ color: 'var(--tomate)', fontWeight: 700 }}>{erro}</p>}
+        {erro && <p role="alert" style={{ color: 'var(--tomate)', fontWeight: 600 }}>{erro}</p>}
         <button className="btn tomate cheio" style={{ marginTop: 24 }} disabled={busy}>
           {busy ? 'Um instante…' : modo === 'criar' ? 'Criar a casa' : 'Entrar na casa'}
         </button>

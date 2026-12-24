@@ -61,7 +61,7 @@ export function Comparar({ item, onClose }: { item: Item | null; onClose: () => 
     <Sheet open={!!item} onClose={onClose} title={item ? `Comparar ${item.name}` : ''}>
       {item?.ean && (
         <div className="bloco banana" style={{ padding: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div style={{ flex: 1 }}><div className="pequeno" style={{ fontWeight: 700 }}>Produto escolhido</div><div>{item.product}</div></div>
+          <div style={{ flex: 1 }}><div className="pequeno" style={{ fontWeight: 600 }}>Produto escolhido</div><div>{item.product}</div></div>
           <button className="btn pequeno" onClick={desfazer}>Trocar</button>
         </div>
       )}
@@ -73,18 +73,18 @@ export function Comparar({ item, onClose }: { item: Item | null; onClose: () => 
         Angeloni, Bistek, Giassi e Atacadão (lojas online). Escreva marca e tamanho para achar o produto certo e toque nele para comparar sempre o mesmo.
       </p>
 
-      {erro && <p role="alert" style={{ color: 'var(--tomate)', fontWeight: 700 }}>{erro}</p>}
+      {erro && <p role="alert" style={{ color: 'var(--tomate)', fontWeight: 600 }}>{erro}</p>}
       {buscando && !ofertas && <div className="vazio"><span className="emoji">🔎</span>Procurando nos sites…</div>}
       {ofertas && !grupos.length && !erro && <div className="vazio"><span className="emoji">🤷</span>Nada encontrado. Tente outro nome, com marca ou tamanho.</div>}
 
       {grupos.length > 0 && (
-        <div className="folha-lista" style={{ marginTop: 14, boxShadow: 'none', border: '1px solid var(--linha)' }}>
+        <div className="folha-lista" style={{ marginTop: 14,  }}>
           {grupos.slice(0, 15).map(g => (
             <button key={g.ean} className="produto" style={{ width: '100%', textAlign: 'left', background: item?.ean === g.ean ? 'var(--folha-claro)' : undefined }}
               onClick={() => escolher(g.ean, g.nome)} aria-label={`Escolher ${g.nome}`}>
               {g.imagem ? <img src={g.imagem} alt="" loading="lazy" /> : <span style={{ fontSize: 30, textAlign: 'center' }}>🛒</span>}
               <div>
-                <div style={{ fontWeight: 700, lineHeight: 1.25 }}>{g.nome}</div>
+                <div style={{ fontWeight: 600, lineHeight: 1.25 }}>{g.nome}</div>
                 <div className="precos">
                   {g.ofertas.map((o, i) => (
                     <span key={o.loja} className={`preco-loja ${i === 0 && g.ofertas.length > 1 ? 'melhor' : ''}`}>

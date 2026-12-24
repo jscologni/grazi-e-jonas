@@ -80,7 +80,7 @@ export function LerQR({ onClose, onNota }: { onClose: () => void; onNota: (cnpj:
       <video ref={video} onClick={focarAqui} style={{ flex: 1, width: '100%', minHeight: 0, objectFit: 'cover' }} muted playsInline />
       <div style={{ padding: '14px 18px calc(env(safe-area-inset-bottom) + 18px)', display: 'grid', gap: 12 }}>
         {zoom && (
-          <label style={{ display: 'flex', alignItems: 'center', gap: 12, fontWeight: 700 }}>Zoom
+          <label style={{ display: 'flex', alignItems: 'center', gap: 12, fontWeight: 600 }}>Zoom
             <input type="range" min={zoom.min} max={zoom.max} step={zoom.step || 0.1} value={zoom.valor} style={{ flex: 1, accentColor: 'var(--banana)', minHeight: 44 }}
               onChange={e => { const valor = +e.target.value; setZoom({ ...zoom, valor }); ajustar({ zoom: valor }) }} />
             <span style={{ minWidth: 40, textAlign: 'right' }}>{zoom.valor.toFixed(1)}×</span>

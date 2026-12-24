@@ -170,25 +170,25 @@ function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; set
           <span style={{ fontSize: 24, width: 30, textAlign: 'center' }} aria-hidden>{i.emoji}</span>
           <span className="meio">
             <span className="nome" style={{ display: 'block' }}>{i.nome}</span>
-            <span className="info" style={{ display: 'block', ...(atrasada ? { color: 'var(--tomate)', fontWeight: 750 } : {}) }}>
+            <span className="info" style={{ display: 'block', ...(atrasada ? { color: 'var(--tomate)', fontWeight: 600 } : {}) }}>
               {i.info ?? (iso(i.due) === hoje ? 'vence hoje' : atrasada ? `venceu ${dayMonth(iso(i.due))}` : `vence ${dayMonth(iso(i.due))}`)}
             </span>
           </span>
           <span className="valor num">{money(i.valor)}</span>
         </button>
-        {!i.pago && <button className="btn pequeno banana" style={{ flex: 'none' }} onClick={i.pagar}>Pagar</button>}
+        {!i.pago && <button className="acao" onClick={i.pagar} aria-label={`Pagar ${i.nome}`}>Pagar</button>}
       </div>
     )
   }
 
   return (
     <>
-      <div className="secao">
-        <h2 className="subtitulo">Para pagar</h2>
-        {itens.length > 0 && <span className="pequeno num" style={{ fontWeight: 750, color: abertos.length ? 'var(--tomate)' : 'var(--folha)' }}>
-          {abertos.length ? `falta ${money(abertos.reduce((a, i) => a + i.valor, 0))}` : 'tudo pago ✓'}
-        </span>}
-      </div>
+      {itens.length > 0 && (
+        <div className="heroi">
+          <span className="leve">{abertos.length ? 'Falta pagar' : `Tudo pago em ${monthName(month)} ✓`}</span>
+          {abertos.length > 0 && <div className="cabe"><Cartaz value={abertos.reduce((a, i) => a + i.valor, 0)} size="g" /></div>}
+        </div>
+      )}
       {itens.length === 0 && <div className="vazio"><span className="emoji">🧾</span>Cadastre as contas fixas (aluguel, luz…) e os cartões: elas aparecem aqui todo mês para pagar.</div>}
       {(abertos.length > 0 || verPagas) && (
         <div className="folha-lista">
@@ -202,8 +202,8 @@ function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; set
             {verPagas ? 'Esconder as pagas' : `Ver as pagas (${pagos.length})`}
           </button>
         )}
-        <button className="btn pequeno fantasma" style={{ marginLeft: pagos.length ? 0 : 'auto' }} onClick={() => setEditarConta('nova')}>+ Conta fixa</button>
-        <button className="btn pequeno fantasma" onClick={() => setEditarCartao('novo')}>+ Cartão</button>
+        <button className="acao" style={{ marginLeft: pagos.length ? 0 : 'auto' }} onClick={() => setEditarConta('nova')}>+ Conta fixa</button>
+        <button className="acao" onClick={() => setEditarCartao('novo')}>+ Cartão</button>
       </div>
 
       {cards.length > 0 && (
@@ -225,7 +225,7 @@ function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; set
                     </span>
                     <span className="pequeno" style={{ opacity: 0.9, marginTop: 6 }}>{f.falta > 0 ? `Fatura de ${monthShort(month)} · falta pagar` : f.total > 0 ? `Fatura de ${monthShort(month)} paga ✓` : `Nenhuma compra na fatura de ${monthShort(month)}`}</span>
                     <span className="cabe"><Cartaz value={f.falta > 0 ? f.falta : f.total} size="g" /></span>
-                    <span className="pequeno" style={{ opacity: 0.9, fontWeight: 700 }}>{n ? `ver ${n === 1 ? 'a compra' : `as ${n} compras`} ›` : 'abrir ›'}</span>
+                    <span className="pequeno" style={{ opacity: 0.9, fontWeight: 600 }}>{n ? `ver ${n === 1 ? 'a compra' : `as ${n} compras`} ›` : 'abrir ›'}</span>
                   </button>
                   {k.limit_amount ? (
                     <div style={{ marginTop: 10, position: 'relative', zIndex: 1 }}>
@@ -247,7 +247,7 @@ function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; set
           return (
             <>
               <div className={`bloco ${f.falta > 0 ? 'tomate' : 'folha'}`}>
-                <div className="pequeno" style={{ fontWeight: 700 }}>{f.falta > 0 ? 'Falta pagar' : f.total > 0 ? 'Fatura paga ✓' : 'Sem compras'} · vence {venceEm(fatura, month)}</div>
+                <div className="pequeno" style={{ fontWeight: 600 }}>{f.falta > 0 ? 'Falta pagar' : f.total > 0 ? 'Fatura paga ✓' : 'Sem compras'} · vence {venceEm(fatura, month)}</div>
                 <div className="cabe"><Cartaz value={f.falta > 0 ? f.falta : f.total} size="g" /></div>
                 {f.pago > 0 && f.falta > 0 && <div className="pequeno" style={{ opacity: 0.9 }}>fatura {money(f.total)} · já pago {money(f.pago)}</div>}
               </div>
@@ -255,12 +255,12 @@ function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; set
                 <button className="btn folha cheio" style={{ marginTop: 12 }} onClick={() => setPagarFatura(fatura)}>Pagar fatura · {money(f.falta)}</button>
               )}
               <div className="campo"><span>Compras desta fatura</span>
-                {doMes.length ? <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>{doMes.map(t => <LinhaTx key={t.id} t={t} onClick={() => setAberto(t)} />)}</div>
+                {doMes.length ? <div className="folha-lista">{doMes.map(t => <LinhaTx key={t.id} t={t} onClick={() => setAberto(t)} />)}</div>
                   : <p className="leve" style={{ margin: 0 }}>Nenhuma compra nesta fatura.</p>}
               </div>
               {f.pagos.length > 0 && (
                 <div className="campo"><span>Pagamentos feitos</span>
-                  <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>
+                  <div className="folha-lista">
                     {f.pagos.map(p => (
                       <div className="linha" key={p.id} style={{ minHeight: 50 }}>
                         <span aria-hidden>✅</span>
@@ -502,10 +502,10 @@ function EditarConta({ conta, month, onCriouMes, onClose }: { conta: Bill | 'nov
       </div>
       <label className="campo"><span>Nome</span><input className="entrada" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={parcelada ? 'Viagem, curso, móveis…' : 'Aluguel, luz, internet…'} disabled={salvando} /></label>
       <div className="chips" style={{ marginTop: 10 }}>{EMOJIS_CONTA.map(e => <button key={e} className="chip" aria-pressed={f.emoji === e} onClick={() => !salvando && setF({ ...f, emoji: e })} style={{ fontSize: 20 }}>{e}</button>)}</div>
-      {parcelada && <p className="pequeno leve" style={{ margin: '10px 0 -8px', textAlign: 'center', fontWeight: 700 }}>Valor total</p>}
+      {parcelada && <p className="pequeno leve" style={{ margin: '10px 0 -8px', textAlign: 'center', fontWeight: 600 }}>Valor total</p>}
       <div className="visor sai cabe"><Cartaz value={c.value} size="g" /></div>
       {parcelada && c.value > 0 && (
-        <p className="pequeno num" style={{ margin: '-6px 0 8px', textAlign: 'center', fontWeight: 750, color: 'var(--tinta)' }}>
+        <p className="pequeno num" style={{ margin: '-6px 0 8px', textAlign: 'center', fontWeight: 600, color: 'var(--tinta)' }}>
           {nParcelas}× de {money(valorParcela)}
         </p>
       )}
@@ -557,7 +557,7 @@ function ProximosVencimentos({ card, depoisDe, onAbrir }: { card: Card; depoisDe
   return (
     <div className="campo">
       <span>Próximas faturas · {money(total)}</span>
-      <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>
+      <div className="folha-lista">
         {meses.map(m => {
           const f = invoice(card, m, s.txs, s.cardPays)
           const compras = doCartao.filter(t => t.month === m).sort((a, b) => +b.amount - +a.amount)
@@ -800,7 +800,7 @@ function Caixinhas({ month, goals, quem }: { month: string; goals: Goal[]; quem:
   return (
     <>
       <div className="secao"><h2 className="subtitulo">Caixinhas</h2>
-        <button className="btn pequeno banana" onClick={() => setNova(true)}>+ Caixinha</button></div>
+        <button className="acao" onClick={() => setNova(true)}>+ Caixinha</button></div>
       {goals.length === 0 && <div className="vazio"><span className="emoji">🫙</span>Separe dinheiro para a viagem, a reserva de emergência, o carro… O que vocês guardam no mês sai da sobra.</div>}
       <div style={{ display: 'grid', gap: 12 }}>
         {goals.map(g => {
@@ -809,7 +809,7 @@ function Caixinhas({ month, goals, quem }: { month: string; goals: Goal[]; quem:
             <button key={g.id} className="bloco papel" onClick={() => setMexer(g)} style={{ display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left' }}>
               <Pote pct={p.pct} color={g.color} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 750 }}>{g.emoji} {g.name}</div>
+                <div style={{ fontWeight: 600 }}>{g.emoji} {g.name}</div>
                 <Cartaz value={p.saved} size="m" />
                 <div className="pequeno leve">
                   {p.left <= 0 ? 'Chegaram lá! 🎉' : `faltam ${money(p.left)} de ${money(+g.target)}`}
@@ -877,7 +877,7 @@ function MexerCaixinha({ goal, month, onClose }: { goal: Goal | null; month: str
         {salvando ? 'Salvando…' : tirar ? 'Tirar da caixinha' : 'Guardar na caixinha'}
       </button>
       {historico.length > 0 && (
-        <div className="folha-lista" style={{ marginTop: 18, boxShadow: 'none', border: '1px solid var(--linha)' }}>
+        <div className="folha-lista" style={{ marginTop: 18,  }}>
           {historico.map(m => (
             <div className="linha" key={m.id} style={{ minHeight: 48 }}>
               <div className="meio"><div className="nome">{+m.amount > 0 ? 'Guardou' : 'Tirou'} · {s.memberName(m.member_id)}</div><div className="info">{monthName(m.month)}</div></div>

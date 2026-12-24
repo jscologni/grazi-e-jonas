@@ -1,5 +1,4 @@
-import { motion, useReducedMotion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 export type Aba = 'inicio' | 'gastos' | 'contas' | 'lista'
 
@@ -16,43 +15,20 @@ export const ABAS: { id: Aba; nome: string; ico: ReactNode }[] = [
   { id: 'lista', nome: 'Feira', ico: <Ico><path d="M5.5 8h13l-1.1 11.1a1 1 0 0 1-1 .9H7.6a1 1 0 0 1-1-.9z" /><path d="M9 10V6.8a3 3 0 0 1 6 0V10" /></Ico> },
 ]
 
-/** Menu de baixo: uma luminária desliza até a aba escolhida, balança e acende o ícone */
-export function Menu({ aba, ir, contador }: { aba: Aba; ir: (a: Aba) => void; contador: number }) {
-  const reduce = useReducedMotion()
-  const i = ABAS.findIndex(a => a.id === aba)
-  const [prevI, setPrevI] = useState(i)
-  const dir = Math.sign(i - prevI) || 0
-  if (prevI !== i) setPrevI(i)
-  const left = `${i * 25}%`
-  const desliza = reduce ? { duration: 0 } : { type: 'spring' as const, stiffness: 210, damping: 22, mass: 0.9 }
-
+/** Menu de baixo, com o + de lançar no meio */
+export function Menu({ aba, ir, contador, lancar }: { aba: Aba; ir: (a: Aba) => void; contador: number; lancar: () => void }) {
+  const botao = (a: typeof ABAS[number]) => (
+    <button key={a.id} aria-current={aba === a.id ? 'page' : undefined} onClick={() => ir(a.id)}>
+      <span className="ico" {...(a.id === 'lista' ? { 'data-sacola': true } : {})}>{a.ico}</span>
+      <span>{a.nome}</span>
+      {a.id === 'lista' && contador > 0 && <span className="contador" aria-label={`${contador} na lista`}>{contador}</span>}
+    </button>
+  )
   return (
     <nav className="barra" aria-label="Seções">
-      {/* o cone de luz fica dentro da barra (cortado pelas bordas) */}
-      <div className="luz-trilho" aria-hidden>
-        <motion.div className="luz" initial={false} animate={{ left }} transition={desliza}>
-          <motion.div
-            key={aba}
-            className="cone"
-            style={{ originY: 0 }}
-            initial={reduce ? false : { rotate: dir * 20, opacity: 0.45 }}
-            animate={reduce ? { opacity: 1 } : { rotate: [dir * 20, -dir * 11, dir * 5, -dir * 2, 0], opacity: [0.45, 1, 0.7, 1, 0.92, 1] }}
-            transition={{ duration: 1.25, ease: 'easeOut' }}
-          />
-        </motion.div>
-      </div>
-      {/* a lâmpada fica por cima da borda, com brilho para fora */}
-      <motion.div className="lampada" aria-hidden initial={false} animate={{ left }} transition={desliza}>
-        <span />
-      </motion.div>
-
-      {ABAS.map(a => (
-        <button key={a.id} aria-current={aba === a.id ? 'page' : undefined} onClick={() => ir(a.id)}>
-          <span className="ico" {...(a.id === 'lista' ? { 'data-sacola': true } : {})}>{a.ico}</span>
-          <span className="rotulo-aba">{a.nome}</span>
-          {a.id === 'lista' && contador > 0 && <span className="contador">{contador}</span>}
-        </button>
-      ))}
+      {ABAS.slice(0, 2).map(botao)}
+      <button className="lancar" onClick={lancar} aria-label="Lançar gasto ou entrada"><span><Ico><path d="M12 5v14M5 12h14" /></Ico></span></button>
+      {ABAS.slice(2).map(botao)}
     </nav>
   )
 }

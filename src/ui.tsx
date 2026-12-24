@@ -48,8 +48,8 @@ export function Cartaz({ value, size = 'm', className = '', contar }: { value: n
 export function Adesivo({ fruit, size = 34, title }: { fruit?: string; size?: number; title?: string }) {
   const f = FRUITS[fruit ?? ''] ?? FRUITS.tomate
   return (
-    <span className="adesivo" title={title} style={{ width: size, height: size * 0.92, ['--cor' as string]: f.color }}>
-      <span style={{ fontSize: size * 0.56 }}>{f.emoji}</span>
+    <span className={`adesivo ${size <= 24 ? 'nu' : ''}`} title={title} style={{ width: size, height: size * 0.92 }}>
+      <span style={{ fontSize: size * (size <= 24 ? 0.8 : 0.56) }}>{f.emoji}</span>
     </span>
   )
 }
@@ -122,11 +122,12 @@ export function Teclado({ onKey }: { onKey: (k: string) => void }) {
   )
 }
 
-export function MesNav({ month, onChange }: { month: string; onChange: (m: string) => void }) {
+/** titulo: o próprio mês é o título da tela */
+export function MesNav({ month, onChange, titulo }: { month: string; onChange: (m: string) => void; titulo?: boolean }) {
   return (
-    <div className="mes">
+    <div className={`mes ${titulo ? 'titulo-mes' : ''}`}>
       <button className="seta" onClick={() => onChange(addMonths(month, -1))} aria-label="Mês anterior">‹</button>
-      <span className="nome-mes">{monthName(month)}</span>
+      {titulo ? <h1 className="nome-mes" style={{ margin: 0 }}>{monthName(month)}</h1> : <span className="nome-mes">{monthName(month)}</span>}
       <button className="seta" onClick={() => onChange(addMonths(month, 1))} aria-label="Próximo mês">›</button>
     </div>
   )

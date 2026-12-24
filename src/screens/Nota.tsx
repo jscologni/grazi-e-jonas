@@ -117,7 +117,7 @@ export function EscanearNota({ open, onClose }: { open: boolean; onClose: () => 
       {qtdItens > 0 && nota ? (
         <>
           <div className="bloco folha" style={{ padding: 16 }}>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>Achei {qtdItens} {qtdItens === 1 ? 'produto' : 'produtos'}</div>
+            <div style={{ fontWeight: 700, fontSize: 18 }}>Achei {qtdItens} {qtdItens === 1 ? 'produto' : 'produtos'}</div>
             <div className="pequeno" style={{ opacity: 0.9 }}>
               {pend?.mercado ?? nota.mercado ?? 'Mercado'}{nota.data ? ` · ${dayMonth(nota.data)}` : ''}{nota.total ? ` · nota de ${money(nota.total)}` : ''}
             </div>
@@ -125,7 +125,7 @@ export function EscanearNota({ open, onClose }: { open: boolean; onClose: () => 
           <p className="pequeno leve" style={{ margin: '10px 4px' }}>
             Desmarque os preços que não quiser guardar. O gasto entra como um lançamento só, de mercado.
           </p>
-          <div className="folha-lista" style={{ boxShadow: 'none', border: '1px solid var(--linha)' }}>
+          <div className="folha-lista">
             {nota.itens.map((it, i) => (
               <label className="linha" key={i} style={{ cursor: 'pointer', minHeight: 54 }}>
                 <input type="checkbox" checked={marcados.has(i)} onChange={() => alternar(i)} style={{ width: 22, height: 22, flex: 'none' }} />

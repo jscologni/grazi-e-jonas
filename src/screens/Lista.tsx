@@ -123,7 +123,7 @@ export function Lista() {
           </p>
         </div>
         <div style={{ display: 'grid', gap: 8, justifyItems: 'end' }}>
-          <button className={`btn pequeno ${mercado ? 'folha' : 'banana'}`} onClick={() => setEscolherMercado(true)}>
+          <button className={`btn pequeno ${mercado ? 'folha' : 'fantasma'}`} onClick={() => setEscolherMercado(true)}>
             <ShoppingCart size={16} /> {mercado ? mercado.name : 'Estou no mercado'}
           </button>
           <button className="btn pequeno fantasma" onClick={() => setEscanear(true)}><ScanLine size={16} /> Escanear nota</button>
@@ -174,7 +174,7 @@ export function Lista() {
       {riscados.length > 0 && (
         <div className="bloco bloco-carrinho" style={{ marginTop: 22, display: 'flex', alignItems: 'center', gap: 14 }}>
           <div style={{ flex: 1 }}>
-            <div className="pequeno" style={{ fontWeight: 700 }}>No carrinho · {riscados.length} {riscados.length === 1 ? 'item' : 'itens'}</div>
+            <div className="pequeno" style={{ fontWeight: 600 }}>No carrinho · {riscados.length} {riscados.length === 1 ? 'item' : 'itens'}</div>
             <Cartaz value={noCarrinho} size="m" />
           </div>
           <button className="btn tomate" onClick={() => setFechar(true)}>Fechar compra</button>
@@ -313,7 +313,7 @@ function EditarItem({ item, onClose, onComparar }: { item: Item | null; onClose:
               onChange={e => setForm({ ...form, note: e.target.value })} /></label>
           {historico.length > 0 && (
             <div className="campo"><span>Preços que vocês já viram</span>
-              <div className="folha-lista" style={{ boxShadow: 'none', background: 'var(--chao)' }}>
+              <div className="folha-lista">
                 {historico.map(p => (
                   <div className="linha" key={p.id} style={{ background: 'transparent', minHeight: 46 }}>
                     <div className="meio"><div className="nome">{s.markets.find(m => m.id === p.market_id)?.name ?? '—'}</div>
