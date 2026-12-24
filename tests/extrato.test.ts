@@ -109,6 +109,38 @@ assert.deepEqual(g.movs.map(m => [m.data, m.valor, m.incerto]), [['2026-11-09', 
 assert.equal(g.saldo, 70)
 assert.equal(g.saldoData, '2026-11-09')
 
+// PDF Sicredi: cabeçalho com data de emissão, saldos de resumo e rodapé de cheque especial
+const sicrediPdf = `Momento de emissão Período das movimentações
+24/12/2026 às 08:10:59 De 24/11/2026 a 24/12/2026
+Saldo atual Saldo Conta Corrente Saldo Sicredinvest Automático
+-R$ 2,72 -R$ 2,72 R$ 0,00
+Lançamento a conferir Bloqueio judicial Saldo bloqueado
+R$ 0,00 R$ 0,00 R$ 0,00
+Saldo Anterior R$ 2,51
+26/11/2026 TRANSFERÊNCIA CONTA SALÁRIO - 00000000000 FULANO DA SILVA + R$ 1.933,25
+Saldo do dia 26/11/2026 R$ 1.935,76
+03/12/2026 PAGAMENTO DE FATURA CARTAO CREDITO VIA DEBITO - Sicredi Sul SC - 0379324200 - R$ 769,63
+03/12/2026 CARTAO DEBITO - APPETITO - BR - R$ 33,30
+Saldo do dia 03/12/2026 -R$ 2,72
+Cheque especial em sua situação acumulada até hoje, 24/12/2026
+Limite contratado R$ 200,00
+Limite utilizado R$ 2,72
+Limite disponível R$ 197,28
+Taxa de cheque especial - mensal 8%
+Taxa de cheque especial - anual 173,62%
+Fim desse extrato.
+`
+const h = lerExtrato(sicrediPdf, REF)
+assert.deepEqual(h.movs.map(m => [m.data, m.valor, m.incerto]), [
+  ['2026-11-26', 1933.25, false],
+  ['2026-12-03', -769.63, false],
+  ['2026-12-03', -33.3, false],
+])
+assert.equal(h.saldo, -2.72)
+assert.equal(h.saldoData, '2026-12-03')
+assert.equal(classificar(h.movs[0].desc, h.movs[0].valor).categoria, 'Salário')
+assert.equal(classificar(h.movs[1].desc, h.movs[1].valor).naoConta, 'pagamento de cartão')
+
 // Dois movimentos idênticos no mesmo dia continuam sendo dois
 const dup = lerExtrato('Data;Descrição;Valor\n01/11/2026;Pão;-5,00\n01/11/2026;Pão;-5,00\n', REF)
 assert.equal(new Set(dup.movs.map(m => m.id)).size, 2)

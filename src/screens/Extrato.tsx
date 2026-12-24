@@ -119,7 +119,7 @@ export function ImportarExtrato({ open, onClose, contaInicial = null }: { open: 
       const faturaPaga = valor < 0 && s.cardPays.some(p => p.account_id === conta.id && Math.abs(+p.amount - abs) < 0.005 && perto(p.paid_on))
       const transferida = s.transfers.some(t => (valor < 0 ? t.from_account : t.to_account) === conta.id && Math.abs(+t.amount - abs) < 0.005 && perto(t.occurred_on))
       const desc = ` ${norm(m.desc)} `
-      const entreVoces = !cl.naoConta && /pix|transfer/.test(desc) && nomes.some(n => desc.includes(` ${n}`))
+      const entreVoces = !cl.naoConta && cl.categoria !== 'Salário' && /pix|transfer/.test(desc) && nomes.some(n => desc.includes(` ${n}`))
       let bill: Bill | null = null
       if (valor < 0 && !importado && !igual && !cl.naoConta) {
         const mes = monthOf(m.data)

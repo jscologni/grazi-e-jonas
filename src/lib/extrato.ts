@@ -178,8 +178,8 @@ function texto(t: string, ref: Date): Extrato {
     let resto = l
     const d = extrairData(l, ref)
     if (d) {
-      // cabeçalho de período repetido em páginas de PDF (ex: "03 DE NOVEMBRO DE 2026 a 02 DE DEZEMBRO DE 2026")
-      if (/^(?:a|à|at[eé]|-|–)\s+(?:\d{1,2}\s+(?:de\s+)?[a-zç]+|\d{2}[/.-]\d{2})/i.test(d.resto)) continue
+      // cabeçalho de período ou emissão repetido em páginas de PDF (ex: "03 DE NOVEMBRO DE 2026 a ...", "24/12/2026 às 08:10:59 ...")
+      if (/^(?:a|à|at[eé]|-|–)\s+(?:\d{1,2}\s+(?:de\s+)?[a-zç]+|\d{2}[/.-]\d{2})|^[aà]s\s+\d{1,2}[:h]/i.test(d.resto)) continue
       if (d.data !== cur) secao = 0
       cur = d.data; resto = d.resto; pend = ''
     }
@@ -192,10 +192,10 @@ function texto(t: string, ref: Date): Extrato {
     if (/total de entradas/.test(chave)) { secao = 1; continue }
     if (/total de saidas/.test(chave)) { secao = -1; continue }
     if (/^saldo|saldo (do dia|final|anterior|inicial|em )/.test(chave)) {
-      if (!/anterior|inicial/.test(chave) && cur) saldos.push({ data: cur, v: valorBR(v.tok) })
+      if (!/anterior|inicial|bloqueado|conferir/.test(chave) && cur) saldos.push({ data: cur, v: valorBR(v.tok) })
       continue
     }
-    if (!cur || !desc || /^(total|subtotal)/.test(chave)) continue
+    if (!cur || !desc || /^(total|subtotal|limite (contratado|utilizado|disponivel)|taxa de cheque especial)/.test(chave)) continue
     const n = valorBR(v.tok)
     if (!Number.isFinite(n)) continue
     const explicito = /[+\-−]|[DCdc]$/.test(v.tok.replace(/R\$/gi, '').trim().replace(/^\d[\d.,]*$/, ''))
