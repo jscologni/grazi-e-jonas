@@ -16,7 +16,7 @@ export default defineConfig({
       manifest: {
         name: 'Grazi e Jonas',
         short_name: 'Grazi e Jonas',
-        description: 'Lista de compras, despensa, tarefas e o dinheiro do casal.',
+        description: 'O dinheiro e a lista de compras do casal.',
         lang: 'pt-BR',
         start_url: BASE,
         scope: BASE,

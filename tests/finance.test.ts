@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   alertaDestinoErrado, alertaDuplicataFatura, alertaDuplicataTx,
   alertaSaldoInsuficiente, billInstallment, billsFor, contaPadrao, contasDaPessoa, doQuem, ehContaEmpresa,
-  entrouNoMes, faturasAbertas, gastosAVistaDoMes, gastosDoMes, proximaFatura,
+  entrouNoMes, faturasAbertas, lancamentosDoMes, umaPorCompra, gastosAVistaDoMes, gastosDoMes, proximaFatura,
 } from '../src/lib/finance.ts'
 import type { Account, Bill, Card, CardPayment, Tx } from '../src/lib/types.ts'
 
@@ -93,6 +93,24 @@ assert.equal(entrouNoMes('2026-11-01', txs), 0)
   assert.equal(ids('pj'), 'e')
   assert.deepEqual(doQuem(GRAZI, d).accounts.map(a => a.id), ['pf', 'casa'])
   assert.deepEqual(doQuem(GRAZI, d).cards.map(c => c.id), ['k-dois'])
+}
+
+// A lista do mês: nada some, parcela não repete e o que conta bate com o total
+{
+  const t = (id: string, x: Partial<Tx>) => ({ ...txs[0], id, amount: 10, occurred_on: '2026-12-20', month: '2026-12-01', method: 'credito', ...x }) as Tx
+  const l = [
+    t('pix', { method: 'pix', card_id: null }),
+    t('proxima', { month: '2027-01-01' }),                                            // compra de dezembro na fatura de janeiro
+    t('p2', { group_id: 'g', month: '2027-02-01' }), t('p1', { group_id: 'g', month: '2027-01-01' }), // parcelada: uma linha só
+    t('q1', { group_id: 'h' }), t('q2', { group_id: 'h', month: '2027-01-01' }),      // a 1ª já conta em dezembro
+    t('antiga', { occurred_on: '2026-10-05', group_id: 'i' }),                        // parcela de compra antiga
+    t('outra', { occurred_on: '2026-11-05', month: '2026-11-01' }),                   // não é de dezembro
+    t('salario', { kind: 'in', method: 'pix' }),
+  ]
+  assert.deepEqual(lancamentosDoMes('2026-12-01', l).map(x => x.id).sort(), ['antiga', 'p1', 'pix', 'proxima', 'q1', 'salario'])
+  assert.deepEqual(lancamentosDoMes('2027-01-01', l).map(x => x.id).sort(), ['p1', 'proxima', 'q2'])
+  assert.deepEqual(umaPorCompra(l).filter(x => x.group_id === 'g').map(x => x.id), ['p1'])
+  assert.equal(gastosDoMes('2026-12-01', l).total, 30)
 }
 
 console.log('ok: travas financeiras validadas')

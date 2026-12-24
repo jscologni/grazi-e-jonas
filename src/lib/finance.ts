@@ -92,16 +92,6 @@ export function basketByMarket(items: { name: string; qty: number; ean?: string 
   return rows.filter(r => r.known > 0).sort((a, b) => b.known - a.known || a.total - b.total)
 }
 
-export const choreStatus = (lastDone: string | null, every: number) => {
-  if (!lastDone) return { days: 0, label: 'nunca feita', late: true }
-  const next = new Date(lastDone); next.setDate(next.getDate() + every)
-  const days = daysBetween(new Date(), next)
-  if (days < 0) return { days, label: `atrasada ${-days} ${-days === 1 ? 'dia' : 'dias'}`, late: true }
-  if (days === 0) return { days, label: 'hoje', late: true }
-  if (days === 1) return { days, label: 'amanhã', late: false }
-  return { days, label: `em ${days} dias`, late: false }
-}
-
 /** Saldo de uma conta: saldo inicial + entradas − saídas (fora crédito) − faturas pagas, a partir do dia do saldo inicial */
 export function accountBalance(acc: Account, txs: Tx[], pays: CardPayment[], transf: Transfer[] = []) {
   let v = +acc.initial_balance
@@ -166,6 +156,25 @@ export function gastosAVistaDoMes(month: string, txs: Tx[]) {
 /** Gasto que pesa no mês: no crédito, cada parcela no mês da fatura dela; à vista, pela data. Pagamento de fatura não conta de novo. */
 export const ehGastoDoMes = (t: Tx, month: string) =>
   t.kind === 'out' && (t.method === 'credito' ? t.month === month : t.occurred_on.slice(0, 7) === month.slice(0, 7))
+
+/** Uma linha por compra parcelada: a parcela da fatura mais próxima */
+export function umaPorCompra(txs: Tx[]) {
+  const primeira = new Map<string, Tx>()
+  for (const t of txs) {
+    const k = t.group_id ?? t.id, p = primeira.get(k)
+    if (!p || t.month < p.month) primeira.set(k, t)
+  }
+  return [...primeira.values()]
+}
+
+/** O que aparece no mês: o que conta nele (entradas, gastos e parcelas da fatura) e as compras no cartão
+ *  feitas nele que só vão pesar numa próxima fatura, para nada do que foi lançado sumir da lista */
+export function lancamentosDoMes(month: string, txs: Tx[]) {
+  const noMes = (t: Tx) => t.occurred_on.slice(0, 7) === month.slice(0, 7)
+  const contam = txs.filter(t => t.kind === 'in' ? noMes(t) : ehGastoDoMes(t, month))
+  const ja = new Set(contam.map(t => t.group_id ?? t.id))
+  return [...contam, ...umaPorCompra(txs.filter(t => noMes(t) && !ja.has(t.group_id ?? t.id)))]
+}
 
 /** Total gasto no mês e quanto disso foi no cartão */
 export function gastosDoMes(month: string, txs: Tx[]) {
@@ -253,9 +262,9 @@ export function alertaDestinoErrado(kind: Kind, desc: string): string | null {
   const d = norm(desc)
   if (!d) return null
   if (kind === 'out' && /\bfatura\b|pag(ar|amento).{0,10}cart(ao|oes)/.test(d))
-    return 'Pagamento de fatura deve ser feito em Dinheiro › A pagar › Pagar fatura (para abater a fatura e não dobrar o gasto).'
+    return 'Pagamento de fatura deve ser feito em Contas › Para pagar › Pagar fatura (para abater a fatura e não dobrar o gasto).'
   if (/\btransfer|\benviei (pro|para|pra)\b|\bmandei (pro|para|pra)\b/.test(d))
-    return 'Se foi passagem de dinheiro entre contas de vocês (ex: PJ ↔ Pessoal), lance em Dinheiro › Saldos › Transferir.'
+    return 'Se foi passagem de dinheiro entre contas de vocês (ex: PJ ↔ Pessoal), lance em Contas › Saldos › Transferir.'
   return null
 }
 

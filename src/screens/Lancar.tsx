@@ -191,7 +191,7 @@ export function Lancar({ open, onClose, tx, kindInicial = 'out' }: { open: boole
 
       {kind === 'out' && metodo === 'credito' && (
         <div className="detalhes-pag" style={{ marginTop: 10 }}>
-          {!cards.length && <p className="pequeno" style={{ margin: 0, color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Dinheiro › A pagar › + Cartão.</p>}
+          {!cards.length && <p className="pequeno" style={{ margin: 0, color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Contas › Para pagar › + Cartão.</p>}
           {cards.length > 1 && (
             <div className="chips" style={{ marginBottom: 10 }}>
               {cards.map(k => <button key={k.id} className="chip" aria-pressed={cartao === k.id} disabled={parcelado} onClick={() => setCartao(k.id)}>💳 {k.name}</button>)}

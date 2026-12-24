@@ -1,6 +1,6 @@
 # Grazi e Jonas
 
-App da casa para o casal: lista de compras com preços dos mercados, despensa, tarefas e o dinheiro do mês.
+App da casa para o casal: o dinheiro do mês e a lista de compras com preços dos mercados.
 Funciona no navegador e pode ser instalado na tela inicial do celular (PWA).
 
 **Endereço:** https://jscologni.github.io/grazi-e-jonas/
@@ -11,10 +11,10 @@ Funciona no navegador e pode ser instalado na tela inicial do celular (PWA).
   ("2 leite, pão, café 500g"). No modo mercado, cada item posto no carrinho pede o preço; ao fechar a compra,
   os preços viram histórico por mercado e o total pode ser lançado como gasto. O QR da nota fiscal identifica
   o mercado pelo CNPJ. "Onde sai mais barato" compara a lista atual entre os mercados.
-- **Dinheiro**: caixa único do casal. Entradas e gastos de cada um, contas fixas com vencimento, cartões com
-  fechamento/vencimento e compras parceladas caindo na fatura certa, caixinhas (metas) e gasto por categoria.
-- **Extrato do banco**: em Dinheiro › Saldos ou no Início, importa OFX, CSV, PDF ou texto copiado; lança o que aconteceu no período e acerta o saldo inicial da conta para bater com o banco.
-- **Casa**: despensa (marcar "acabando" manda o item para a lista) e tarefas com rodízio e placar do mês.
+- **Gastos**: tudo o que foi lançado, por dia, com busca em todos os meses e filtro por pessoa, conta, cartão e categoria.
+- **Contas**: contas fixas com vencimento, cartões com
+  fechamento/vencimento e compras parceladas caindo na fatura certa, saldos e caixinhas (metas).
+- **Extrato do banco**: em Contas › Saldos, importa OFX, CSV, PDF ou texto copiado; lança o que aconteceu no período e acerta o saldo inicial da conta para bater com o banco.
 
 ## Como funciona por dentro
 

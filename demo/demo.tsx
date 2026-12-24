@@ -76,21 +76,6 @@ const data: Data = {
     id: id(), market_id: market_id as string, name: name as string, norm: (name as string).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ \d+g$/, ''),
     unit: 'un', unit_price: unit_price as number, seen_at: antes(24 * (i + 2)),
   })),
-  pantry: [
-    { id: id(), name: 'Arroz', section: 'mercearia', status: 'cheio', updated_by: J, updated_at: antes(50) },
-    { id: id(), name: 'Azeite', section: 'mercearia', status: 'acabando', updated_by: G, updated_at: antes(3) },
-    { id: id(), name: 'Sabão em pó', section: 'limpeza', status: 'acabou', updated_by: J, updated_at: antes(1) },
-    { id: id(), name: 'Papel higiênico', section: 'higiene', status: 'cheio', updated_by: G, updated_at: antes(80) },
-  ],
-  chores: [
-    { id: 'ch1', name: 'Levar o lixo', emoji: '🗑️', every_days: 2, rotate: true, assignee: J, last_done_at: antes(60), last_done_by: G, created_at: antes(300) },
-    { id: 'ch2', name: 'Lavar roupa', emoji: '🧺', every_days: 4, rotate: true, assignee: G, last_done_at: antes(20), last_done_by: J, created_at: antes(300) },
-    { id: 'ch3', name: 'Limpar o banheiro', emoji: '🚿', every_days: 7, rotate: false, assignee: J, last_done_at: null, last_done_by: null, created_at: antes(300) },
-  ],
-  choreLog: [
-    { id: id(), chore_id: 'ch1', done_by: G, done_at: antes(60) }, { id: id(), chore_id: 'ch2', done_by: J, done_at: antes(20) },
-    { id: id(), chore_id: 'ch1', done_by: J, done_at: antes(110) },
-  ],
   categories: cats,
   cards: [{ id: 'k1', name: 'Nubank', color: 'uva', closing_day: 3, due_day: 10, limit_amount: 5000, archived: false }],
   bills: [

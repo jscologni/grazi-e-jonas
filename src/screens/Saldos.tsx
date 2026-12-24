@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeftRight, FileSpreadsheet, Landmark, UtensilsCrossed, X } from 'lucide-react'
+import { ArrowLeftRight, FileSpreadsheet, Landmark, Pencil, UtensilsCrossed, X } from 'lucide-react'
 import { accountBalance, alertaSaldoInsuficiente, contaPadrao, doQuem, ehContaEmpresa, faturasAbertas, invoice } from '../lib/finance'
 import { addMonths, dayMonth, money, monthName, monthOf, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
@@ -45,7 +45,7 @@ export function DeQuem({ value, onChange }: { value: string | null; onChange: (o
 }
 
 /** Saldos de quem está escolhido no Dinheiro: as contas dele e as dos dois ('pj' = só as da empresa) */
-export function Saldos({ quem }: { quem: string }) {
+export function Saldos({ quem, ir }: { quem: string; ir: (aba: 'gastos', sub: string) => void }) {
   const s = useStore()
   const [editar, setEditar] = useState<Account | 'nova' | null>(null)
   const [extrato, setExtrato] = useState<{ conta: string | null } | null>(null)
@@ -100,12 +100,7 @@ export function Saldos({ quem }: { quem: string }) {
               <span className="conta num">{money(lista.reduce((t, x) => t + x.v, 0))}</span></h3>
             <div className="folha-lista">
               {lista.map(({ a, v }) => (
-                <button className="linha" key={a.id} onClick={() => setEditar(a)}>
-                  <span style={{ fontSize: 24 }} aria-hidden>{a.kind === 'alimentacao' ? '🍽️' : '🏦'}</span>
-                  <div className="meio"><div className="nome">{a.name}</div>
-                    <div className="info">início {dayMonth(a.initial_date)}: {money(+a.initial_balance)}</div></div>
-                  <span className={`valor ${v < 0 ? '' : 'entra'}`} style={v < 0 ? { color: 'var(--tomate)' } : undefined}>{money(v)}</span>
-                </button>
+                <LinhaConta key={a.id} a={a} v={v} ver={() => ir('gastos', a.id)} editar={() => setEditar(a)} />
               ))}
             </div>
           </section>
@@ -118,12 +113,7 @@ export function Saldos({ quem }: { quem: string }) {
             <span className="conta num">{money(saldosPJ.reduce((t, x) => t + x.v, 0))}</span></h3>
           <div className="folha-lista">
             {saldosPJ.map(({ a, v }) => (
-              <button className="linha" key={a.id} onClick={() => setEditar(a)}>
-                <span className="tag-pj">PJ</span>
-                <div className="meio"><div className="nome">{a.name}</div>
-                  <div className="info">{s.memberName(a.owner) || 'Empresa'} · início {dayMonth(a.initial_date)}</div></div>
-                <span className={`valor ${v < 0 ? '' : 'entra'}`} style={v < 0 ? { color: 'var(--tomate)' } : undefined}>{money(v)}</span>
-              </button>
+              <LinhaConta key={a.id} a={a} v={v} ver={() => ir('gastos', a.id)} editar={() => setEditar(a)} />
             ))}
           </div>
         </section>
@@ -140,6 +130,20 @@ export function Saldos({ quem }: { quem: string }) {
       <ImportarExtrato open={!!extrato} contaInicial={extrato?.conta ?? null} onClose={() => setExtrato(null)} />
       <Transferir open={transferir} onClose={() => setTransferir(false)} />
     </>
+  )
+}
+
+/** Tocar na conta mostra o que foi lançado nela; o lápis edita */
+function LinhaConta({ a, v, ver, editar }: { a: Account; v: number; ver: () => void; editar: () => void }) {
+  return (
+    <div className="linha">
+      <button onClick={ver} style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, textAlign: 'left', minHeight: 48 }}>
+        <span style={{ fontSize: 24 }} aria-hidden>{a.kind === 'alimentacao' ? '🍽️' : ehContaEmpresa(a.name) ? '🏢' : '🏦'}</span>
+        <span className="meio"><span className="nome" style={{ display: 'block' }}>{a.name}</span><span className="info" style={{ display: 'block' }}>ver lançamentos ›</span></span>
+        <span className={`valor ${v < 0 ? '' : 'entra'}`} style={v < 0 ? { color: 'var(--tomate)' } : undefined}>{money(v)}</span>
+      </button>
+      <button className="fechar" onClick={editar} aria-label={`Editar ${a.name}`}><Pencil size={17} /></button>
+    </div>
   )
 }
 

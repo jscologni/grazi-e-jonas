@@ -68,7 +68,7 @@ export function Login() {
       <Faixa />
       <h1 className="marca-casa">Grazi <span className="e">e</span><br />Jonas</h1>
       <p className="leve" style={{ maxWidth: 340, margin: 0 }}>
-        A lista do mercado, a despensa, as tarefas e o dinheiro de vocês dois no mesmo lugar.
+        A lista do mercado e o dinheiro de vocês dois no mesmo lugar.
       </p>
 
       <div style={{ marginTop: 'auto', paddingTop: 36 }}>

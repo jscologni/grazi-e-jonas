@@ -61,7 +61,7 @@ export function EscolherPagamento({ p, rotulo = 'Lançar como gasto no mês' }: 
             {p.metodo === 'credito' && (
               p.cards.length
                 ? <div className="chips" style={{ marginTop: 8 }}>{p.cards.map(k => <button key={k.id} className="chip" aria-pressed={p.cartao === k.id} onClick={() => p.setCartao(k.id)}>💳 {k.name}</button>)}</div>
-                : <p className="pequeno" style={{ color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Dinheiro › Cartões.</p>
+                : <p className="pequeno" style={{ color: 'var(--tomate)', fontWeight: 700 }}>Cadastre um cartão em Contas › Para pagar › + Cartão.</p>
             )}
           </div>
           {p.metodo !== 'credito' && p.metodo !== 'dinheiro' && <EscolherConta value={p.conta} onChange={id => { p.setConta(id); if (ehVale(id)) p.setMetodo('vale'); else if (p.metodo === 'vale') p.setMetodo('debito') }} titulo="Saiu de qual conta" />}

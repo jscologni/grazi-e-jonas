@@ -1,110 +1,80 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
 import { CARD_COLORS, GOAL_COLORS, METHODS } from '../lib/catalog'
 import {
   alertaDuplicataFatura, alertaSaldoInsuficiente, billsFor, contaPadrao,
-  accountBalance, ehContaEmpresa, ehGastoDoMes, entrouNoMes, gastosDoMes, goalProgress, invoice, invoiceMonth,
+  ehContaEmpresa, goalProgress, invoice, invoiceMonth,
   doQuem, type BillState,
 } from '../lib/finance'
-import { addMonths, dayMonth, dueDate, iso, monthName, monthOf, monthShort, money, norm, parseISO, today } from '../lib/format'
+import { addMonths, dayMonth, dueDate, iso, monthName, monthOf, monthShort, money, parseISO, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
-import type { Bill, Card, CardPayment, Goal, Method, Tx } from '../lib/types'
+import type { Bill, Card, Goal, Method, Tx } from '../lib/types'
 import { Adesivo, Cartaz, MesNav, Sheet, Teclado, useCents } from '../ui'
 import { Lancar } from './Lancar'
 import { DeQuem, EscolherConta, Saldos } from './Saldos'
 
 type Aba = 'mes' | 'saldos'
-type Filtro = 'entrou' | 'saiu' | 'falta'
 
 const lerSubAba = (): Aba => {
   const p = location.hash.replace('#', '').split('/')[1]
   return p === 'saldos' || p === 'contas' || p === 'caixinhas' ? 'saldos' : 'mes'
 }
 
-/** Dinheiro: "Este mês" (resumo, o que pagar, para onde foi e os lançamentos) e "Saldos" (contas e caixinhas) */
-export function Dinheiro({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
+/** Contas: "Para pagar" (contas do mês, faturas e cartões) e "Saldos" (contas e caixinhas). Os lançamentos ficam em Gastos. */
+export function Dinheiro({ month, setMonth, ir }: { month: string; setMonth: (m: string) => void; ir: (aba: 'gastos', sub: string) => void }) {
   const s = useStore()
   const [aba, setAba] = useState<Aba>(lerSubAba)
   const [escolhido, setQuem] = useState<string | null>(null)
-  const [filtro, setFiltro] = useState<Filtro | null>(null)
 
   useEffect(() => {
-    const h = () => { if (location.hash.startsWith('#dinheiro')) setAba(lerSubAba()) }
+    const h = () => { if (/^#(contas|dinheiro)/.test(location.hash)) setAba(lerSubAba()) }
     window.addEventListener('hashchange', h)
     return () => window.removeEventListener('hashchange', h)
   }, [])
 
   const trocarAba = (nova: Aba) => {
     setAba(nova)
-    history.replaceState(null, '', nova === 'mes' ? '#dinheiro' : '#dinheiro/saldos')
+    history.replaceState(null, '', nova === 'mes' ? '#contas' : '#contas/saldos')
   }
 
   const temPJ = useMemo(() => s.accounts.some(a => !a.archived && ehContaEmpresa(a.name)), [s.accounts])
   const quem = escolhido ?? s.me?.user_id ?? s.members[0]?.user_id ?? ''
   const pj = quem === 'pj'
-  const { accounts, txs, pays, cards, bills, goals } = useMemo(
+  const { cards, bills, goals } = useMemo(
     () => doQuem(quem, { ...s, cards: s.cards.filter(k => !k.archived), goals: s.goals.filter(g => !g.archived) }),
     [quem, s.accounts, s.cards, s.bills, s.goals, s.txs, s.cardPays, s.moves]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const gastos = gastosDoMes(month, txs)
-  const temPagar = cards.length + bills.length > 0
-  const saldo = accounts.filter(a => !a.archived && a.kind !== 'alimentacao').reduce((t, a) => t + accountBalance(a, s.txs, s.cardPays, s.transfers), 0)
-  const filtrar = (f: Filtro) => setFiltro(atual => atual === f ? null : f)
-  const falta = cards.reduce((a, k) => a + invoice(k, month, s.txs, s.cardPays).falta, 0)
-    + billsFor(month, bills, s.txs).filter(e => !e.paid).reduce((a, e) => a + +e.bill.amount, 0)
+  // sem cartão PJ não há o que pagar aqui: mostra direto os saldos
+  const soSaldos = pj && !cards.length
+  const verSaldos = soSaldos || aba === 'saldos'
 
   return (
     <div className="page">
       <div className="topo" style={{ alignItems: 'center' }}>
-        <h1 className="titulo">Dinheiro</h1>
-        {aba === 'mes' && <MesNav month={month} onChange={setMonth} />}
+        <h1 className="titulo">Contas</h1>
+        {!verSaldos && <MesNav month={month} onChange={setMonth} />}
       </div>
 
       {(s.members.length > 1 || temPJ) && (
         <div className="segmento" style={{ marginBottom: 10 }} aria-label="De quem ver">
           {s.members.map(m => (
-            <button key={m.user_id} type="button" aria-pressed={quem === m.user_id} onClick={() => { setQuem(m.user_id); setFiltro(null) }}>
+            <button key={m.user_id} type="button" aria-pressed={quem === m.user_id} onClick={() => setQuem(m.user_id)}>
               <Adesivo fruit={m.fruit} size={20} /> {m.name}
             </button>
           ))}
-          {temPJ && <button type="button" aria-pressed={pj} onClick={() => { setQuem('pj'); setFiltro(null) }}>PJ</button>}
+          {temPJ && <button type="button" aria-pressed={pj} onClick={() => setQuem('pj')}>PJ</button>}
         </div>
       )}
 
-      <div className="abas" role="tablist" style={{ margin: '0 0 12px' }}>
-        <button role="tab" aria-selected={aba === 'mes'} onClick={() => trocarAba('mes')}>Este mês</button>
+      {!soSaldos && <div className="abas" role="tablist" style={{ margin: '0 0 12px' }}>
+        <button role="tab" aria-selected={aba === 'mes'} onClick={() => trocarAba('mes')}>Para pagar</button>
         <button role="tab" aria-selected={aba === 'saldos'} onClick={() => trocarAba('saldos')}>{pj ? 'Saldos' : 'Saldos e caixinhas'}</button>
-      </div>
+      </div>}
 
-      {aba === 'saldos' ? (<><Saldos quem={quem} />{!pj && <Caixinhas month={month} goals={goals} quem={quem} />}</>) : (
-        <>
-          <div className="card-financeiro card-dinheiro-resumo">
-            <div className="card-financeiro-topo">
-              <div className="card-financeiro-rotulo"><span>{pj ? 'Dinheiro nas contas PJ' : 'Dinheiro nas contas'}</span></div>
-              <div className="card-financeiro-valor cabe"><Cartaz value={saldo} size="xg" /></div>
-            </div>
-            <div className="card-dinheiro-linhas" style={{ gridTemplateColumns: `repeat(${temPagar ? 3 : 2}, 1fr)` }}>
-              {([['entrou', 'Entrou', entrouNoMes(month, txs), 'entra'], ['saiu', 'Saiu', gastos.total, 'sai'],
-                ...(temPagar ? [['falta', 'Falta pagar', falta, falta > 0 ? 'sai' : 'entra']] : [])] as [Filtro, string, number, string][]).map(([id, nome, v, cor]) => (
-                <button key={id} type="button" className="card-dinheiro-item filtro" aria-pressed={filtro === id} onClick={() => filtrar(id)}>
-                  <span className="card-dinheiro-rotulo">{nome}</span>
-                  <b className={`card-dinheiro-val ${cor}`} style={{ fontSize: 'clamp(12px, 3.7vw, 15px)', whiteSpace: 'nowrap' }}>{money(v)}</b>
-                </button>
-              ))}
-            </div>
-          </div>
-          {filtro && (
-            <button type="button" className="link pequeno" style={{ minHeight: 36, margin: '6px 4px 0', color: 'var(--tomate)' }} onClick={() => setFiltro(null)}>
-              Mostrando só {filtro === 'entrou' ? 'o que entrou' : filtro === 'saiu' ? 'o que saiu' : 'o que falta pagar'} · ver tudo ✕
-            </button>
-          )}
-
-          {filtro !== 'entrou' && filtro !== 'saiu' && (!pj || temPagar) && <ParaPagar month={month} setMonth={setMonth} cards={cards} bills={bills} quem={pj ? null : quem} soAbertos={filtro === 'falta'} />}
-          {filtro !== 'falta' && <Lancamentos key={`${quem}-${filtro}`} month={month} txs={txs} pays={pays} modo={filtro ?? 'tudo'} />}
-        </>
-      )}
+      {verSaldos
+        ? <><Saldos quem={quem} ir={ir} />{!pj && <Caixinhas month={month} goals={goals} quem={quem} />}</>
+        : <ParaPagar month={month} setMonth={setMonth} cards={cards} bills={bills} quem={pj ? null : quem} />}
     </div>
   )
 }
@@ -129,155 +99,6 @@ function useSubiu(valores: Record<string, number>, escopo: string) {
   return ids
 }
 
-/* ------------------------------------------------------------------ para onde foi + lançamentos */
-type MovExtrato =
-  | { tipo: 'tx'; id: string; dia: string; tx: Tx; valor: number }
-  | { tipo: 'pay'; id: string; dia: string; pay: CardPayment; valor: number }
-
-function Lancamentos({ month, txs, pays, modo }: { month: string; txs: Tx[]; pays: CardPayment[]; modo: 'tudo' | 'entrou' | 'saiu' }) {
-  const s = useStore()
-  const [busca, setBusca] = useState('')
-  const [verBusca, setVerBusca] = useState(false)
-  const [todasCats, setTodasCats] = useState(false)
-  const [catFiltro, setCatFiltro] = useState<{ mes: string; id: string | null }>({ mes: month, id: null })
-  const categoriaFiltro = catFiltro.mes === month ? catFiltro.id : null
-  const [aberto, setAberto] = useState<Tx | null>(null)
-  const lancamentosRef = useRef<HTMLDivElement>(null)
-  const ym = month.slice(0, 7)
-  const q = norm(busca)
-
-  // tudo o que aconteceu no mês (pela data), com as faturas pagas; com categoria escolhida, só os gastos dela
-  const lista = useMemo<MovExtrato[]>(() => {
-    const base: MovExtrato[] = categoriaFiltro
-      ? txs.filter(t => ehGastoDoMes(t, month) && (t.category_id ?? '-') === categoriaFiltro)
-          .map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount }))
-      : modo === 'saiu'
-      ? txs.filter(t => ehGastoDoMes(t, month)).map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount }))
-      : modo === 'entrou'
-      ? txs.filter(t => t.kind === 'in' && t.occurred_on.slice(0, 7) === ym).map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount }))
-      : [
-          ...txs.filter(t => t.occurred_on.slice(0, 7) === ym).map(t => ({ tipo: 'tx' as const, id: t.id, dia: t.occurred_on, tx: t, valor: +t.amount })),
-          ...pays.filter(p => p.paid_on.slice(0, 7) === ym).map(p => ({ tipo: 'pay' as const, id: `pay-${p.id}`, dia: p.paid_on, pay: p, valor: +p.amount })),
-        ]
-    if (!q) return base
-    return base.filter(m => {
-      const texto = m.tipo === 'pay'
-        ? `fatura ${s.cards.find(k => k.id === m.pay.card_id)?.name ?? ''} ${s.accounts.find(a => a.id === m.pay.account_id)?.name ?? ''}`
-        : `${m.tx.description} ${s.categories.find(k => k.id === m.tx.category_id)?.name ?? ''} ${s.cards.find(k => k.id === m.tx.card_id)?.name ?? ''} ${s.accounts.find(a => a.id === m.tx.account_id)?.name ?? ''}`
-      return norm(`${texto} ${money(m.valor)} ${m.valor}`).includes(q)
-    })
-  }, [categoriaFiltro, modo, txs, pays, month, ym, q, s.categories, s.cards, s.accounts])
-
-  const porDia = useMemo(() => {
-    const m = new Map<string, MovExtrato[]>()
-    for (const item of lista) m.set(item.dia, [...(m.get(item.dia) ?? []), item])
-    return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
-  }, [lista])
-
-  const porCategoria = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const t of txs) if (ehGastoDoMes(t, month)) m.set(t.category_id ?? '-', (m.get(t.category_id ?? '-') ?? 0) + +t.amount)
-    return [...m.entries()].sort((a, b) => b[1] - a[1])
-  }, [txs, month])
-  const totalGasto = porCategoria.reduce((a, [, v]) => a + v, 0)
-  const maior = porCategoria[0]?.[1] ?? 0
-  const cat = (id: string | null) => s.categories.find(k => k.id === id)
-  const nomeCat = (id: string | null) => `${cat(id)?.emoji ?? '📦'} ${cat(id)?.name ?? 'Sem categoria'}`
-  const visiveis = todasCats ? porCategoria : porCategoria.slice(0, 4)
-
-  const escolherCategoria = (id: string) => {
-    if (categoriaFiltro === id) return setCatFiltro({ mes: month, id: null })
-    setCatFiltro({ mes: month, id })
-    setTimeout(() => lancamentosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
-  }
-
-  return (
-    <>
-      {modo !== 'entrou' && porCategoria.length > 0 && (
-        <>
-          <div className="secao"><h2 className="subtitulo">Para onde foi</h2></div>
-          <div className="bloco papel" style={{ padding: 8 }}>
-            {visiveis.map(([id, v]) => {
-              const ativa = categoriaFiltro === id
-              return (
-                <button key={id} type="button" onClick={() => escolherCategoria(id)} className={`linha-categoria-filtro ${ativa ? 'ativa' : ''}`} aria-pressed={ativa}>
-                  <div className="linha-cat-topo">
-                    <span className="linha-cat-nome"><span>{nomeCat(id)}</span></span>
-                    <span className="num linha-cat-valor">{money(v)} <span className="leve pequeno">{Math.round((v / totalGasto) * 100)}%</span></span>
-                  </div>
-                  <div className="linha-cat-barra" aria-hidden>
-                    <motion.div initial={{ width: 0 }} animate={{ width: `${(v / maior) * 100}%` }} transition={{ duration: 0.5 }}
-                      style={{ height: '100%', borderRadius: 0, background: ativa ? 'var(--tomate)' : 'var(--abobora)' }} />
-                  </div>
-                </button>
-              )
-            })}
-            {porCategoria.length > 4 && (
-              <button type="button" className="link pequeno" style={{ margin: '6px 8px', minHeight: 32 }} onClick={() => setTodasCats(v => !v)}>
-                {todasCats ? 'Mostrar menos' : `Ver todas as ${porCategoria.length} categorias`}
-              </button>
-            )}
-          </div>
-        </>
-      )}
-
-      <div className="secao" ref={lancamentosRef}>
-        <h2 className="subtitulo">{categoriaFiltro ? nomeCat(categoriaFiltro) : modo === 'saiu' ? 'O que saiu' : modo === 'entrou' ? 'O que entrou' : 'Lançamentos'}</h2>
-        {categoriaFiltro
-          ? <button type="button" className="link pequeno" style={{ color: 'var(--tomate)' }} onClick={() => setCatFiltro({ mes: month, id: null })}>Ver todos ✕</button>
-          : <button type="button" className="chip" aria-label="Buscar lançamentos" aria-pressed={verBusca || !!q} onClick={() => { if (verBusca && !q) setVerBusca(false); else setVerBusca(v => !v) }}><Search size={16} /></button>}
-      </div>
-
-      {(verBusca || !!q) && !categoriaFiltro && (
-        <input className="entrada" type="search" autoFocus value={busca} onChange={e => setBusca(e.target.value)}
-          placeholder="Buscar mercado, conta, cartão ou valor…" aria-label="Buscar lançamentos" style={{ minHeight: 42, marginBottom: 10, fontSize: 15 }} />
-      )}
-
-      {porDia.length === 0 && (
-        <div className="vazio">
-          <span className="emoji">{q ? '🔍' : '🪙'}</span>
-          {q ? <>Nada encontrado com “{busca}”.</> : <>Nada lançado em {monthName(month)}. Toque em <b>Lançar</b> para anotar o primeiro ganho ou gasto.</>}
-        </div>
-      )}
-      <AnimatePresence initial={false}>
-        {porDia.map(([dia, itens]) => (
-          <motion.div key={dia} className="dia-anim" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.24, ease: 'easeOut' }}>
-            <div className="pequeno" style={{ fontWeight: 750, margin: '0 4px 6px' }}>{dia === today() ? 'Hoje' : dayMonth(dia)}</div>
-            <div className="folha-lista">
-              <AnimatePresence initial={false}>
-                {itens.map(item => (
-                  <motion.div key={item.id} className="linha-anim" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.24, ease: 'easeOut' }}>
-                    {item.tipo === 'tx' ? <LinhaTx t={item.tx} onClick={() => setAberto(item.tx)} /> : <LinhaPay p={item.pay} />}
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-          </motion.div>
-        ))}
-      </AnimatePresence>
-      <Lancar open={!!aberto} tx={aberto} onClose={() => setAberto(null)} />
-    </>
-  )
-}
-
-function LinhaPay({ p }: { p: CardPayment }) {
-  const s = useStore()
-  const cardNome = s.cards.find(k => k.id === p.card_id)?.name ?? 'Cartão'
-  const contaNome = p.account_id ? s.accounts.find(a => a.id === p.account_id)?.name : null
-  const quem = s.member(p.member_id)
-  return (
-    <div className="linha">
-      <span style={{ fontSize: 22, width: 30, textAlign: 'center' }} aria-hidden>💳</span>
-      <div className="meio">
-        <div className="nome">Pagou fatura {cardNome}</div>
-        <div className="info">fatura de {monthShort(p.month)}{contaNome ? ` · de ${contaNome}` : ''}</div>
-      </div>
-      {quem && <Adesivo fruit={quem.fruit} size={22} title={quem.name} />}
-      <span className="valor sai">− {money(+p.amount)}</span>
-    </div>
-  )
-}
-
 export function LinhaTx({ t, onClick }: { t: Tx; onClick: () => void }) {
   const s = useStore()
   const cat = s.categories.find(k => k.id === t.category_id)
@@ -285,13 +106,13 @@ export function LinhaTx({ t, onClick }: { t: Tx; onClick: () => void }) {
   const conta = s.accounts.find(a => a.id === t.account_id)
   const quem = s.member(t.member_id)
   const meio = t.kind === 'in'
-    ? (conta ? `entrou em ${conta.name}` : 'entrada')
+    ? conta?.name ?? 'sem conta'
+    // primeiro onde foi lançado; depois como
+    : (t.method === 'credito' ? [card?.name ?? 'sem cartão', `fatura ${monthShort(t.month)}`, (t.installments ?? 1) > 1 ? `${t.installment}/${t.installments}` : null]
     : [
+        conta?.name ?? (t.method === 'dinheiro' ? null : 'sem conta'),
         METHODS.find(m => m.id === t.method)?.label,
-        t.method === 'credito' ? card?.name : conta?.name,
-        (t.installments ?? 1) > 1 ? `${t.installment}/${t.installments}` : null,
-        t.method === 'credito' ? `fatura ${monthShort(t.month)}` : null,
-      ].filter(Boolean).join(' · ')
+      ]).filter(Boolean).join(' · ')
   return (
     <button className="linha" onClick={onClick}>
       <span style={{ fontSize: 24, width: 30, textAlign: 'center' }} aria-hidden>{cat?.emoji ?? (t.kind === 'in' ? '✨' : '📦')}</span>
@@ -307,7 +128,7 @@ export function LinhaTx({ t, onClick }: { t: Tx; onClick: () => void }) {
 
 /* ------------------------------------------------------------------ contas fixas */
 /* ------------------------------------------------------------------ para pagar: contas do mês e faturas numa lista só */
-function ParaPagar({ month, setMonth, cards, bills, quem, soAbertos = false }: { month: string; setMonth: (m: string) => void; cards: Card[]; bills: Bill[]; quem: string | null; soAbertos?: boolean }) {
+function ParaPagar({ month, setMonth, cards, bills, quem }: { month: string; setMonth: (m: string) => void; cards: Card[]; bills: Bill[]; quem: string | null }) {
   const s = useStore()
   const [pagarConta, setPagarConta] = useState<BillState | null>(null)
   const [editarConta, setEditarConta] = useState<Bill | 'nova' | null>(null)
@@ -372,11 +193,11 @@ function ParaPagar({ month, setMonth, cards, bills, quem, soAbertos = false }: {
       {(abertos.length > 0 || verPagas) && (
         <div className="folha-lista">
           {abertos.map(linha)}
-          {verPagas && !soAbertos && pagos.map(linha)}
+          {verPagas && pagos.map(linha)}
         </div>
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 10 }}>
-        {pagos.length > 0 && !soAbertos && (
+        {pagos.length > 0 && (
           <button className="link pequeno" style={{ minHeight: 36, marginRight: 'auto' }} onClick={() => setVerPagas(v => !v)}>
             {verPagas ? 'Esconder as pagas' : `Ver as pagas (${pagos.length})`}
           </button>
@@ -385,7 +206,7 @@ function ParaPagar({ month, setMonth, cards, bills, quem, soAbertos = false }: {
         <button className="btn pequeno fantasma" onClick={() => setEditarCartao('novo')}>+ Cartão</button>
       </div>
 
-      {cards.length > 0 && !soAbertos && (
+      {cards.length > 0 && (
         <>
           <div className="secao"><h2 className="subtitulo">{cards.length > 1 ? 'Cartões' : 'Cartão'}</h2></div>
           <div style={{ display: 'grid', gap: 12 }}>

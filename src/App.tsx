@@ -2,9 +2,9 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { monthOf, today } from './lib/format'
 import { say, useStore } from './lib/store'
-import { Casa as CasaTela } from './screens/Casa'
 import { Dinheiro } from './screens/Dinheiro'
 import { Casa as CriarCasa, Login, NovaSenha } from './screens/Entrar'
+import { Gastos } from './screens/Gastos'
 import { Inicio } from './screens/Inicio'
 import { Lancar } from './screens/Lancar'
 import { Lista } from './screens/Lista'
@@ -22,6 +22,8 @@ const posicao = (a: Aba) => ABAS.findIndex(x => x.id === a)
 
 const lerAba = (): Aba => {
   const h = location.hash.replace('#', '').split('/')[0] as Aba
+  // endereço antigo, ainda usado nos avisos do celular
+  if ((h as string) === 'dinheiro') return 'contas'
   return ABAS.some(a => a.id === h) ? h : 'inicio'
 }
 
@@ -93,7 +95,7 @@ export default function App() {
   const faltam = s.items.filter(i => !i.checked).length
   return (
     <MotionConfig reducedMotion="user">
-    <div className={`app ${aba === 'inicio' ? 'app-inicio' : ''}`}>
+    <div className="app">
       {(!s.online || s.pendentes > 0) && (
         <div className="offline" role="status">
           {!s.online ? 'Sem internet. A lista continua funcionando' : 'Enviando mudanças da lista'}
@@ -102,16 +104,16 @@ export default function App() {
       )}
       <PullToRefresh aba={aba} onRefresh={atualizar}>
         <AnimatePresence mode="wait" custom={dir}>
-          <motion.main key={aba} className={aba === 'inicio' ? 'main-inicio' : ''} custom={dir} variants={TELAS} initial="entra" animate="centro" exit="sai" transition={{ duration: 0.18, ease: 'easeOut' }}>
+          <motion.main key={aba} custom={dir} variants={TELAS} initial="entra" animate="centro" exit="sai" transition={{ duration: 0.18, ease: 'easeOut' }}>
             {aba === 'inicio' && <Inicio ir={ir} />}
             {aba === 'lista' && <Lista />}
-            {aba === 'dinheiro' && <Dinheiro month={mes} setMonth={setMes} />}
-            {aba === 'casa' && <CasaTela />}
+            {aba === 'gastos' && <Gastos month={mes} setMonth={setMes} />}
+            {aba === 'contas' && <Dinheiro month={mes} setMonth={setMes} ir={ir} />}
           </motion.main>
         </AnimatePresence>
       </PullToRefresh>
 
-      {(aba === 'inicio' || aba === 'dinheiro') && (
+      {aba !== 'lista' && (
         <button className={`fab ${fabVisivel ? '' : 'escondido'}`} onClick={() => setLancar(true)}><span className="mais" aria-hidden>+</span> Lançar</button>
       )}
       <Lancar open={lancar} onClose={() => setLancar(false)} />

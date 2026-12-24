@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Bell, Broom, ChevronRight, ShoppingBasket } from 'lucide-react'
+import { Bell, ChevronRight, ShoppingBasket } from 'lucide-react'
 import { avisoTeste, desligarAvisos, estadoAvisos, ligarAvisos, type Estado } from '../lib/avisos'
-import { accountBalance, billsFor, choreStatus, ehContaEmpresa, faturasAbertas, type BillState } from '../lib/finance'
+import { accountBalance, billsFor, ehContaEmpresa, faturasAbertas, umaPorCompra, type BillState } from '../lib/finance'
 import { dayMonth, firstName, iso, money, monthOf, today } from '../lib/format'
 import { say, useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
-import type { Card } from '../lib/types'
+import type { Card, Tx } from '../lib/types'
 import { Adesivo, Cartaz, Sheet } from '../ui'
-import { PagarConta, PagarFatura } from './Dinheiro'
+import { LinhaTx, PagarConta, PagarFatura } from './Dinheiro'
 import { Escolher, NovaSenha } from './Entrar'
+import { Lancar } from './Lancar'
 
-type Ir = (aba: 'lista' | 'dinheiro' | 'casa', sub?: string) => void
+type Ir = (aba: 'lista' | 'gastos' | 'contas', sub?: string) => void
 
 /** Cartão alimentação: pelo tipo da conta ou, nas antigas, pelo nome */
 const ehVale = (a: { kind?: string; name: string }) =>
@@ -39,7 +40,9 @@ export function Inicio({ ir }: { ir: Ir }) {
   const ordem = (i: number) => ({ ['--i' as string]: i })
   const mes = monthOf(today())
   const faltam = s.items.filter(i => !i.checked)
-  const tarefas = s.chores.filter(c => choreStatus(c.last_done_at, c.every_days).late)
+  const ultimos = umaPorCompra(s.txs.filter(t => t.occurred_on <= today()))
+    .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at)).slice(0, 4)
+  const [editar, setEditar] = useState<Tx | null>(null)
   const outro = s.members.find(m => m.user_id !== s.me?.user_id)
   const bancos = s.accounts.filter(a => !a.archived)
   const contasPJ = bancos.filter(a => ehContaEmpresa(a.name))
@@ -74,7 +77,7 @@ export function Inicio({ ir }: { ir: Ir }) {
       </div>
 
       <div className="card-financeiro" style={ordem(0)}>
-        <button onClick={() => ir('dinheiro', 'saldos')} className="card-financeiro-topo" aria-label="Ver os saldos das contas">
+        <button onClick={() => ir('contas', 'saldos')} className="card-financeiro-topo" aria-label="Ver os saldos das contas">
           <div className="card-financeiro-rotulo">
             <span>Dinheiro nas contas</span>
             <ChevronRight size={18} className="card-financeiro-brilho" aria-hidden />
@@ -89,7 +92,7 @@ export function Inicio({ ir }: { ir: Ir }) {
             {contasQuadrinhos.map(a => {
               const v = accountBalance(a, s.txs, s.cardPays, s.transfers)
               return (
-                <button key={a.id} className="card-dinheiro-item" style={{ textAlign: 'left', minWidth: 0 }} onClick={() => ir('dinheiro', 'saldos')}>
+                <button key={a.id} className="card-dinheiro-item" style={{ textAlign: 'left', minWidth: 0 }} onClick={() => ir('gastos', a.id)}>
                   <span className="card-dinheiro-rotulo" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
                   <b className={`card-dinheiro-val ${v < 0 ? 'sai' : v > 0 ? 'entra' : ''}`} style={{ fontSize: 15 }}>{money(v)}</b>
                 </button>
@@ -100,7 +103,7 @@ export function Inicio({ ir }: { ir: Ir }) {
       </div>
 
       {contasPJ.length > 0 && (
-        <button className="pj-faixa" style={ordem(1)} onClick={() => ir('dinheiro', 'saldos')}>
+        <button className="pj-faixa" style={ordem(1)} onClick={() => ir('contas', 'saldos')}>
           <div style={{ minWidth: 0 }}>
             <div><span className="tag-pj">PJ</span><b style={{ fontSize: 14.5 }}>{contasPJ.map(a => a.name).join(' · ')}</b></div>
             <div className="pequeno leve faixa-sub">separada dos gastos da casa</div>
@@ -116,7 +119,7 @@ export function Inicio({ ir }: { ir: Ir }) {
               Para pagar · {quandoVence(pendentes[0].due)}
             </div>
             <div className="vence-nome">{pendentes[0].nome} · <span className="num">{money(pendentes[0].valor)}</span></div>
-            <button className="link pequeno" onClick={() => ir('dinheiro')}>
+            <button className="link pequeno" onClick={() => ir('contas')}>
               {pendentes.length > 1 ? `+${pendentes.length - 1} · ver todas` : 'ver contas e cartões'} ›
             </button>
           </div>
@@ -124,32 +127,22 @@ export function Inicio({ ir }: { ir: Ir }) {
         </div>
       )}
 
-      <div className="grade2">
-        <button className="card-acao feira" style={ordem(4)} onClick={() => ir('lista')}>
-          <div className="card-acao-header">
-            <span className="card-acao-tag">Feira</span>
-            <div className="card-acao-icone"><ShoppingBasket size={22} /></div>
-          </div>
-          <div className="card-acao-corpo">
-            <div className="card-acao-numero">{faltam.length}</div>
-            <div className="card-acao-desc">{faltam.length === 1 ? 'item na lista' : 'itens na lista'}</div>
-          </div>
-          <div className="card-acao-fundo-decor" aria-hidden>🧺</div>
-        </button>
+      <button className="pj-faixa feira" style={ordem(3)} onClick={() => ir('lista')}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><ShoppingBasket size={20} /> <b>Feira</b></span>
+        <span className="num" style={{ fontWeight: 750 }}>{faltam.length === 1 ? '1 item na lista' : `${faltam.length} itens na lista`} ›</span>
+      </button>
 
-        <button className="card-acao tarefas" style={ordem(5)} onClick={() => ir('casa')}>
-          <div className="card-acao-header">
-            <span className="card-acao-tag">Tarefas</span>
-            <div className="card-acao-icone"><Broom size={22} /></div>
+      {ultimos.length > 0 && (
+        <section className="ultimos" style={ordem(4)}>
+          <div className="secao" style={{ margin: '4px 4px 6px' }}>
+            <h2 className="subtitulo" style={{ fontSize: 17 }}>Últimos lançamentos</h2>
+            <button className="link pequeno" onClick={() => ir('gastos')}>ver todos ›</button>
           </div>
-          <div className="card-acao-corpo">
-            <div className="card-acao-numero">{tarefas.length}</div>
-            <div className="card-acao-desc">{tarefas.length === 1 ? 'para hoje' : 'para hoje ou atrasadas'}</div>
-          </div>
-          <div className="card-acao-fundo-decor" aria-hidden>🧹</div>
-        </button>
-      </div>
+          <div className="folha-lista">{ultimos.map(t => <LinhaTx key={t.id} t={t} onClick={() => setEditar(t)} />)}</div>
+        </section>
+      )}
 
+      <Lancar open={!!editar} tx={editar} onClose={() => setEditar(null)} />
       <Ajustes open={ajustes} onClose={() => setAjustes(false)} />
       <PagarFatura cartao={pagarFatura?.card ?? null} month={pagarFatura?.month ?? mes} onClose={() => setPagarFatura(null)} />
       <PagarConta estado={pagarConta} month={mes} onClose={() => setPagarConta(null)} />

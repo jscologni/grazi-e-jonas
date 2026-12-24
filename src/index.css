@@ -74,45 +74,13 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 @media (min-width: 560px) { .app { box-shadow: 0 0 0 1px var(--linha); } }
 .page { padding: calc(env(safe-area-inset-top) + 18px) 16px 0; }
 
-/* ---------------------------------------------------------------- tela de início fixa em 100dvh (sem rolagem) */
-.app.app-inicio {
-  height: 100dvh;
-  max-height: 100dvh;
-  overflow: hidden;
-  overscroll-behavior: none;
-  padding-bottom: calc(var(--barra) + env(safe-area-inset-bottom) + 6px);
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-.app.app-inicio .main-inicio {
-  flex: 1;
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.page.page-inicio {
-  flex: 1;
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  overflow: hidden;
-  box-sizing: border-box;
-  /* embaixo fica o espaço do botão Lançar, para ele não cobrir os cartões */
-  padding: calc(env(safe-area-inset-top) + clamp(8px, 1.8vh, 16px)) 16px 64px;
-}
 .page-inicio .topo {
   margin-bottom: clamp(6px, 1.4vh, 14px);
-  flex-shrink: 0;
 }
 .page-inicio .card-financeiro {
   margin-top: 0;
   margin-bottom: clamp(6px, 1.2vh, 12px);
-  flex-shrink: 0; /* o saldo nunca é cortado: quem encolhe é Feira/Tarefas */
+  flex-shrink: 0;
 }
 .page-inicio .card-financeiro-topo {
   padding: clamp(14px, 1.8vh, 18px) 18px;
@@ -126,12 +94,6 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .page-inicio .card-dinheiro-linhas.rola { mask-image: linear-gradient(to right, #000 82%, transparent); }
 .page-inicio .card-dinheiro-item { padding: clamp(6px, 1vh, 10px) 12px; gap: 1px; }
 .page-inicio .card-dinheiro-val { white-space: nowrap; }
-.page-inicio .grade2 {
-  margin-top: 0;
-  margin-bottom: clamp(6px, 1.2vh, 12px);
-  gap: clamp(8px, 1.4vw, 12px);
-  flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr);
-}
 .pj-faixa {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left;
   background: var(--papel); border: 1px solid var(--linha); padding: 10px 14px; box-shadow: var(--sombra);
@@ -148,29 +110,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 }
 .vence-card .link { min-height: 30px; font-weight: 700; color: var(--tinta-suave); }
 .vence-nome { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.page-inicio .card-acao {
-  min-height: 0;
-  max-height: 138px;
-  padding: clamp(10px, 1.6vh, 16px) 16px;
-}
-/* tela baixa: Feira e Tarefas ficam só com o número */
-/* tela baixa: textos de apoio somem e Feira/Tarefas viram uma linha ("Feira 6") */
-@media (max-height: 760px) {
-  .page-inicio .card-acao-desc, .page-inicio .card-acao-fundo-decor, .page-inicio .faixa-sub, .page-inicio .card-acao-icone { display: none; }
-  .page-inicio .card-acao { flex-direction: row; align-items: center; padding: 8px 16px; min-height: 48px; }
-  .page-inicio .card-acao-header { width: auto; }
-  .page-inicio .card-acao-corpo { margin: 0 0 0 auto; }
-  .page-inicio .card-acao-numero { font-size: 30px; }
-}
-.page-inicio .card-acao-numero {
-  font-size: clamp(32px, 4.6vh, 44px);
-}
-.page-inicio .card-acao-desc {
-  font-size: clamp(11.5px, 1.5vh, 13px);
-}
-.page-inicio .card-acao-fundo-decor {
-  font-size: clamp(36px, 4.8vh, 46px);
-}
+.pj-faixa.feira { background: var(--tomate); color: var(--sobre-tomate); border: 0; min-height: 48px; }
+@media (max-height: 760px) { .page-inicio .faixa-sub { display: none; } }
 
 /* ---------------------------------------------------------------- tipografia */
 .titulo { font-family: var(--display); font-weight: 800; font-size: 34px; line-height: 1; margin: 0; letter-spacing: -0.025em; text-wrap: balance; }
@@ -193,20 +134,6 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .cabe .cartaz.m { font-size: min(34px, calc(100cqi / var(--largura))); }
 
 /* ---------------------------------------------------------------- card financeiro e resumo do dinheiro */
-.card-dinheiro-resumo {
-  border-radius: 0;
-  margin: 10px 0 16px;
-}
-.card-dinheiro-resumo.negativo .card-financeiro-topo {
-  background: var(--tomate);
-  color: var(--sobre-tomate);
-}
-.card-dinheiro-resumo.negativo .card-financeiro-rotulo,
-.card-dinheiro-resumo.negativo .card-financeiro-brilho,
-.card-dinheiro-resumo.negativo .card-financeiro-valor,
-.card-dinheiro-resumo.negativo .card-financeiro-valor .cartaz {
-  color: var(--sobre-tomate);
-}
 .card-dinheiro-linhas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
@@ -348,89 +275,6 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   align-items: center;
   justify-content: center;
   flex: none;
-}
-
-/* cards de ação Feira e Tarefas com cores originais sólidas */
-.card-acao {
-  text-align: left;
-  min-height: 145px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  border-radius: 0;
-  padding: 18px 20px;
-  box-shadow: var(--sombra);
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.15s ease;
-}
-.card-acao:active {
-  transform: scale(0.98);
-}
-.card-acao.feira {
-  background: var(--tomate);
-  color: var(--sobre-tomate);
-}
-.card-acao.tarefas {
-  background: var(--folha);
-  color: var(--sobre-folha);
-}
-.card-acao-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  position: relative;
-  z-index: 2;
-}
-.card-acao-tag {
-  font-weight: 850;
-  font-size: 17px;
-  letter-spacing: -0.01em;
-  color: inherit;
-  border-radius: 0;
-}
-.card-acao-icone {
-  width: 38px;
-  height: 38px;
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.22);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: inherit;
-}
-.card-acao-corpo {
-  position: relative;
-  z-index: 2;
-  margin-top: auto;
-}
-.card-acao-numero {
-  font-size: 46px;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  color: inherit;
-}
-.card-acao-desc {
-  font-size: 13px;
-  font-weight: 650;
-  opacity: 0.92;
-  color: inherit;
-  margin-top: 3px;
-}
-.card-acao-fundo-decor {
-  position: absolute;
-  right: -10px;
-  top: 52%;
-  font-size: 48px;
-  line-height: 1;
-  opacity: 0.3;
-  pointer-events: none;
-  transform: translateY(-50%) rotate(-8deg);
-}
-.card-acao-glow {
-  display: none;
 }
 
 /* ---------------------------------------------------------------- linhas de lista */
@@ -708,7 +552,7 @@ textarea.entrada { padding: 12px 16px; min-height: 90px; resize: vertical; }
 }
 
 /* entrada em cascata do Início: cada bloco sobe um pouco depois do anterior */
-.cascata .card-financeiro, .cascata .card-financeiro-linha, .cascata .card-acao, .cascata .pj-faixa, .cascata .vence-card {
+.cascata .card-financeiro, .cascata .card-financeiro-linha, .cascata .ultimos, .cascata .pj-faixa, .cascata .vence-card {
   animation: sobe 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   animation-delay: calc(var(--i, 0) * 65ms + 40ms);
 }
@@ -733,9 +577,6 @@ textarea.entrada { padding: 12px 16px; min-height: 90px; resize: vertical; }
 }
 
 /* lançamentos que entram e saem ao filtrar */
-.dia-anim { overflow: hidden; padding-bottom: 14px; }
-.linha-anim { overflow: hidden; }
-.folha-lista > .linha-anim + .linha-anim > .linha { border-top: 1px solid var(--linha); }
 
 /* com filtro ligado, as outras categorias esmaecem */
 .tem-filtro .linha-categoria-filtro:not(.ativa) { opacity: 0.42; }
@@ -831,13 +672,6 @@ textarea.entrada { padding: 12px 16px; min-height: 90px; resize: vertical; }
 
 /* caixinha (pote) */
 .pote { width: 74px; height: 88px; flex: none; }
-
-/* despensa: três estados */
-.estado { display: flex; background: var(--papel); border-radius: 0; padding: 2px; gap: 2px; flex: none; border: 1px solid var(--linha); }
-.estado button { width: 34px; height: 34px; border-radius: 0; font-size: 13px; font-weight: 800; color: var(--tinta-suave); transition: background-color 0.15s ease, color 0.15s ease; }
-.estado button[aria-pressed="true"].cheio { background: var(--folha); color: var(--sobre-folha); box-shadow: none; }
-.estado button[aria-pressed="true"].acabando { background: var(--abobora); color: #3B1840; box-shadow: none; }
-.estado button[aria-pressed="true"].acabou { background: var(--tomate); color: var(--sobre-tomate); box-shadow: none; }
 
 /* sacola na barra (alvo do voo do item) */
 .voando { position: fixed; z-index: 70; pointer-events: none; font-weight: 750; background: var(--banana); color: #3B1840; padding: 6px 12px; border-radius: 0; box-shadow: var(--sombra); white-space: nowrap; }

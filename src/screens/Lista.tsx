@@ -73,9 +73,8 @@ export function Lista() {
     const naLista = new Set(s.items.map(i => norm(i.name)))
     const nomes = new Map<string, string>()
     for (const p of s.prices) if (!naLista.has(p.norm)) nomes.set(p.norm, p.name)
-    for (const p of s.pantry) if (!naLista.has(norm(p.name))) nomes.set(norm(p.name), p.name)
     return [...nomes.entries()]
-  }, [s.items, s.prices, s.pantry])
+  }, [s.items, s.prices])
   const sugestoes = useMemo(() => {
     const q = norm(texto)
     return q.length < 2 ? [] : conhecidos.filter(([n]) => n.includes(q)).slice(0, 8).map(([, nome]) => nome)

@@ -15,8 +15,8 @@ const ABERTO = 96   // altura enquanto atualiza
 const TEXTOS_ABA: Record<Aba, { carregando: string; sucesso: string }> = {
   inicio: { carregando: 'Atualizando a casa…', sucesso: 'Tudo em dia' },
   lista: { carregando: 'Buscando a feira…', sucesso: 'Feira fresquinha' },
-  dinheiro: { carregando: 'Conferindo as contas…', sucesso: 'Contas em dia' },
-  casa: { carregando: 'Arrumando a casa…', sucesso: 'Casa em ordem' },
+  gastos: { carregando: 'Buscando os gastos…', sucesso: 'Gastos em dia' },
+  contas: { carregando: 'Conferindo as contas…', sucesso: 'Contas em dia' },
 }
 
 /** Carrinho de mercado: as compras caem no cesto conforme o puxão avança (itens = quantas já caíram) */

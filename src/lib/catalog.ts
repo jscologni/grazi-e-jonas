@@ -67,13 +67,3 @@ export const METHODS: { id: string; label: string }[] = [
 
 export const CARD_COLORS = ['berinjela', 'tomate', 'folha', 'abobora', 'uva', 'tinta']
 export const GOAL_COLORS = ['abobora', 'folha', 'tomate', 'uva', 'banana', 'melancia']
-
-export const CHORE_SUGGESTIONS = [
-  { name: 'Levar o lixo', emoji: '🗑️', every: 2 },
-  { name: 'Lavar a louça', emoji: '🍽️', every: 1 },
-  { name: 'Lavar roupa', emoji: '🧺', every: 4 },
-  { name: 'Limpar o banheiro', emoji: '🚿', every: 7 },
-  { name: 'Aspirar a casa', emoji: '🧹', every: 7 },
-  { name: 'Trocar a roupa de cama', emoji: '🛏️', every: 14 },
-  { name: 'Regar as plantas', emoji: '🪴', every: 3 },
-]

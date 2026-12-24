@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { enviarFila, tamanhoFila } from './fila'
 import { supabase } from './supabase'
-import type { Account, Bill, Card, CardPayment, ProductPick, Category, Chore, ChoreLog, Goal, GoalMove, Household, Item, Market, Member, Pantry, Price, Trip, Tx, Transfer } from './types'
+import type { Account, Bill, Card, CardPayment, ProductPick, Category, Goal, GoalMove, Household, Item, Market, Member, Price, Trip, Tx, Transfer } from './types'
 
 export interface Data {
   household: Household | null
@@ -11,9 +11,6 @@ export interface Data {
   markets: Market[]
   trips: Trip[]
   prices: Price[]
-  pantry: Pantry[]
-  chores: Chore[]
-  choreLog: ChoreLog[]
   categories: Category[]
   cards: Card[]
   bills: Bill[]
@@ -34,9 +31,6 @@ const TABLES: Record<Table, { table: string; order?: [string, boolean]; tie?: st
   markets: { table: 'markets', order: ['name', true] },
   trips: { table: 'trips', order: ['created_at', false] },
   prices: { table: 'prices', order: ['seen_at', false] },
-  pantry: { table: 'pantry', order: ['name', true] },
-  chores: { table: 'chores', order: ['created_at', true] },
-  choreLog: { table: 'chore_log', order: ['done_at', false] },
   categories: { table: 'categories', order: ['sort', true] },
   cards: { table: 'cards', order: ['created_at', true] },
   bills: { table: 'bills', order: ['due_day', true] },
@@ -49,8 +43,8 @@ const TABLES: Record<Table, { table: string; order?: [string, boolean]; tie?: st
   picks: { table: 'product_picks', order: ['created_at', true] },
 }
 const EMPTY: Data = {
-  household: null, members: [], items: [], markets: [], trips: [], prices: [], pantry: [], chores: [],
-  choreLog: [], categories: [], cards: [], bills: [], txs: [], goals: [], moves: [], accounts: [], cardPays: [], transfers: [], picks: [],
+  household: null, members: [], items: [], markets: [], trips: [], prices: [],
+  categories: [], cards: [], bills: [], txs: [], goals: [], moves: [], accounts: [], cardPays: [], transfers: [], picks: [],
 }
 
 const PAGINA = 1000 // o Supabase devolve no máximo 1000 linhas por consulta

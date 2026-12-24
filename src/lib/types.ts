@@ -1,6 +1,5 @@
 export type Kind = 'in' | 'out'
 export type Method = 'pix' | 'debito' | 'credito' | 'dinheiro' | 'boleto' | 'outro' | 'vale'
-export type PantryStatus = 'cheio' | 'acabando' | 'acabou'
 
 export interface Household { id: string; name: string; invite_code: string; city: string; uf: string }
 export interface Member { household_id: string; user_id: string; name: string; fruit: string; created_at: string }
@@ -13,12 +12,6 @@ export interface Item {
 }
 export interface Trip { id: string; market_id: string | null; total: number; items_count: number; created_by: string | null; created_at: string }
 export interface Price { id: string; market_id: string | null; name: string; norm: string; unit: string; unit_price: number; seen_at: string; ean?: string | null }
-export interface Pantry { id: string; name: string; section: string; status: PantryStatus; updated_by: string | null; updated_at: string }
-export interface Chore {
-  id: string; name: string; emoji: string; every_days: number; rotate: boolean
-  assignee: string | null; last_done_at: string | null; last_done_by: string | null; created_at: string
-}
-export interface ChoreLog { id: string; chore_id: string; done_by: string; done_at: string }
 export interface Category { id: string; name: string; emoji: string; kind: Kind; sort: number; archived: boolean }
 export interface Card { id: string; name: string; color: string; closing_day: number; due_day: number; limit_amount: number | null; archived: boolean; owner?: string | null }
 export interface Bill {
